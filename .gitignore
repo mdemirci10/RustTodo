@@ -9,8 +9,8 @@
 # Kurulum dosyaları GitHub Releases üzerinden yayınlanır
 /kurulum/
 
-# Editör / araç ayarları
-/.claude/
+# Editör / araç ayarları (.claude/launch.json depoda kalır)
+/.claude/settings.local.json
 /.vscode/
 /.idea/
 
