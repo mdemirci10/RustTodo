@@ -1,9 +1,18 @@
 /* Yapılacaklar — Windows 11 Fluent görünümü */
 
+/* Segoe Fluent Icons yalnızca Windows'ta bulunur. Diğer sistemlerde (macOS)
+   aynı karakter kodlarına yerleştirilmiş Fluent UI System Icons alt kümesi
+   kullanılır (fonts/README.md). Windows'ta bu dosya hiç yüklenmez. */
+@font-face {
+  font-family: "Yapilacaklar Simgeler";
+  src: url("fonts/simgeler.ttf") format("truetype");
+  font-display: block;
+}
+
 :root {
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --icons: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --icons: "Segoe Fluent Icons", "Segoe MDL2 Assets", "Yapilacaklar Simgeler";
   --sb-w: 290px;
   --panel-w: 360px;
 
@@ -1027,7 +1036,7 @@ body.dark .menu { border-color: rgba(255, 255, 255, 0.08); }
 }
 .v-input:hover { background: var(--card-hover); }
 .v-input:focus { background: var(--card-hover); box-shadow: inset 0 -2px 0 var(--accent); }
-.v-input.mono[type="text"] { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+.v-input.mono[type="text"] { font-family: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; }
 
 .st-select {
   height: 32px;

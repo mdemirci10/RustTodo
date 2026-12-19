@@ -4,6 +4,8 @@
 mod backup;
 mod commands;
 mod db;
+#[cfg(target_os = "macos")]
+mod macos_menu;
 mod models;
 mod recurrence;
 mod reminders;
@@ -23,7 +25,11 @@ pub struct AppState {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // macOS'ta Türkçe uygulama menüsü; ⌘C/⌘V gibi düzenleme kısayolları buna bağlıdır.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(macos_menu::build);
+    builder
         .plugin(tauri_plugin_notification::init())
         // Yalnızca Rust'tan (yedekleme komutları) kullanılır; arayüze izin verilmez.
         .plugin(tauri_plugin_dialog::init())

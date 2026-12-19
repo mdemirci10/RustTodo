@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS paketinin Info.plist dosyasına eklenir (Tauri CLI birleştirir).
+     Uygulama Türkçe olduğundan dosya iletişim kutusu gibi sistem öğeleri de
+     Türkçe gösterilir. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>tr</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>tr</string>
+  </array>
+</dict>
+</plist>

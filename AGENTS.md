@@ -2,7 +2,7 @@
 
 Bu dosya, bu depoda çalışan yapay zekâ kodlama ajanlarına yol gösterir. Kullanıcıya yönelik açıklamalar (özellikler, kurulum, teknolojiler) [README.md](README.md)'dedir.
 
-Yapılacaklar; Rust + Tauri 2 ile yazılmış, verileri yerel SQLite'ta tutan bir Windows masaüstü görev yöneticisidir. Arayüz `ui/` altında derleme adımı olmayan düz HTML/CSS/JS'dir. **Arayüz metinleri, hata mesajları ve kod yorumları Türkçedir**; yenileri de Türkçe yazılmalıdır.
+Yapılacaklar; Rust + Tauri 2 ile yazılmış, verileri yerel SQLite'ta tutan bir masaüstü görev yöneticisidir. Windows (NSIS) ve macOS (Apple Silicon, DMG) için paketlenir. Arayüz `ui/` altında derleme adımı olmayan düz HTML/CSS/JS'dir. **Arayüz metinleri, hata mesajları ve kod yorumları Türkçedir**; yenileri de Türkçe yazılmalıdır.
 
 ## Komutlar
 
@@ -16,7 +16,9 @@ Cargo projesi `src-tauri/` içindedir; Cargo komutlarını orada çalıştırın
 | Bir modülün testleri | `cargo test recurrence::` |
 | Lint (şu an uyarısız) | `cargo clippy --all-targets` |
 | Kurulum dosyası (NSIS) | `cargo tauri build` |
-| Arayüzü Rust derlemeden önizle | `powershell -NoProfile -ExecutionPolicy Bypass -File dev\serve.ps1` → <http://localhost:5178/> |
+| macOS kurulum dosyası (DMG), proje kökünden | `dev/build-macos.sh` (Intel dahil: `--universal`) → `kurulum/` |
+| Arayüzü Rust derlemeden önizle | `powershell -NoProfile -ExecutionPolicy Bypass -File dev\serve.ps1` (macOS: `python3 dev/serve.py`) → <http://localhost:5178/> |
+| macOS simge yazı tipini yeniden üret | `python3 dev/simgeler.py <fluent-fonts-klasörü>` (fontTools gerekir) |
 | README GIF'lerini yeniden üret | önizleme sunucusu açıkken `python dev\record_gifs.py [sahne-adı]` |
 
 - Testler `db.rs`, `recurrence.rs`, `vault.rs` ve `backup.rs` içindedir ve pencere açmaz. `backup.rs` testleri `%TEMP%` altında gerçek dosyalar kullanır, diğerleri bellek içi SQLite kullanır. Veri katmanındaki bir değişiklik `db.rs` testleriyle doğrulanabilir.
@@ -81,11 +83,19 @@ Sunucu varsayılan sırayı döndürür (`position`; Planlanan'da tarih, Tamamla
 - Simgeler Segoe Fluent Icons glif kodlarıyla çizilir (`G` nesnesi, `ic()`); harici simge kütüphanesi yoktur.
 - Temalar `THEMES` dizisindedir (10 renk ve `themes/*.svg` kullanan 5 `photo-*` manzara). Koyu mod `body.dark` sınıfıyla, renkler `styles.css`'teki CSS değişkenleriyle yönetilir.
 - `tauri.conf.json`: `withGlobalTauri: true` (arayüz `window.__TAURI__` kullanır, modül yoktur), `csp: null` ve `dragDropEnabled: false`. Sonuncusu HTML5 sürükle-bırakın (dosya bırakma dahil) WebView içinde çalışması için gereklidir; değiştirmeyin.
-- Tauri izinleri `capabilities/default.json`'dadır (yalnızca `core:default` ve `notification:default`). Arayüzden çağrılacak yeni bir eklenti eklerseniz iznini buraya ekleyin. Yalnızca Rust'tan kullanılan eklentilerin (ör. `tauri-plugin-dialog`) izne ihtiyacı yoktur.
+- Tauri izinleri `capabilities/default.json`'dadır (`core:default`, `core:webview:allow-print` ve `notification:default`). macOS'ta Tauri `window.print()`'i `plugin:webview|print` komutuna yönlendirir; `allow-print` izni olmadan yazdırma macOS'ta sessizce çalışmaz. Arayüzden çağrılacak yeni bir eklenti eklerseniz iznini buraya ekleyin. Yalnızca Rust'tan kullanılan eklentilerin (ör. `tauri-plugin-dialog`) izne ihtiyacı yoktur.
+
+### macOS desteği
+
+- Platforma özel paketleme ayarları `src-tauri/tauri.macos.conf.json`'dadır (Tauri, macOS'ta bunu `tauri.conf.json`'un üzerine birleştirir): `app` + `dmg` hedefleri, en düşük macOS 11 ve geçici (ad-hoc, `"-"`) imza. `src-tauri/Info.plist` paketin Info.plist dosyasına eklenir (geliştirme dili `tr`). Windows ayarlarını `tauri.conf.json`'da, macOS ayarlarını yalnızca bu dosyalarda değiştirin.
+- macOS'ta Kopyala/Yapıştır gibi kısayollar uygulama menüsü üzerinden çalışır. Türkçe menü `src/macos_menu.rs`'tedir (`#[cfg(target_os = "macos")]`). Menüye ⌘N, ⌘F gibi uygulama kısayollarına çakışan öğe eklemeyin; onları `app.js` yakalar.
+- `app.js`'te `IS_MAC`, `modKey(e)` ve `kbd()` vardır: macOS'ta kısayollar Ctrl yerine ⌘ ile çalışır, `Backspace` de silme tuşu sayılır. Yeni bir kısayol ya da kısayol metni eklerken `e.ctrlKey` yerine `modKey(e)`, sabit "Ctrl+X" yerine `kbd('X')` kullanın. Kullanıcıya görünen ve Windows'u anan metinleri (ör. "Windows temamı kullan") `IS_MAC`'e göre seçin.
+- Segoe Fluent Icons macOS'ta yoktur. `styles.css`'teki `--icons` yığınının sonundaki "Yapilacaklar Simgeler" (`ui/fonts/simgeler.ttf`), Fluent UI System Icons'tan aynı karakter kodlarına yerleştirilmiş bir alt kümedir. `G` nesnesine ya da `index.html`'e yeni bir simge kodu eklerseniz `dev/simgeler.py`'deki `SIMGELER` tablosuna da ekleyip yazı tipini yeniden üretin (betik eksik kodları bildirir); yoksa simge macOS'ta boş görünür.
+- macOS'ta veri klasörü `~/Library/Application Support/tr.yerel.yapilacaklar/` altındadır. Yollar Rust'ta `PathBuf` ile birleştirilir; arayüzde yol ayırıcısını sabit yazmayın.
 
 ### Paketleme ve sürüm
 
 - Uygulama kimliği `tr.yerel.yapilacaklar`'dır ve veri klasörü (`%APPDATA%\tr.yerel.yapilacaklar\yapilacaklar.db`) buna bağlıdır. Kimliği değiştirmek mevcut kullanıcıların verisini görünmez yapar.
 - Sürüm numarası üç yerde elle tutulur: `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` ve `ui/app.js`'teki "Hakkında" metni. Birlikte güncelleyin.
-- Kurulum dosyaları git'e girmez (`kurulum/` gitignore'dadır); GitHub Releases'e yüklenir.
+- Kurulum dosyaları git'e girmez (`kurulum/` gitignore'dadır); GitHub Releases'e yüklenir. macOS DMG'si `dev/build-macos.sh` ile yalnızca bir Mac'te üretilebilir.
 - Arayüzde görünür bir değişiklik yaptıysanız README'deki GIF'lerin (`docs/gifs/`) güncelliğini yitirip yitirmediğine bakın.

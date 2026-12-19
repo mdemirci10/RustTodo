@@ -1,4 +1,4 @@
-//! Arka planda anımsatıcıları denetler; zamanı gelince Windows bildirimi gösterir
+//! Arka planda anımsatıcıları denetler; zamanı gelince sistem bildirimi gösterir
 //! ve arayüze `reminders` olayı gönderir.
 
 use std::time::Duration;

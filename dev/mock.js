@@ -167,8 +167,14 @@
   const BACKUP_KEY = 'yapilacaklar.mock.yedek';
   const SAFETY_KEY = 'yapilacaklar.mock.geri-yukleme-oncesi';
   let pendingRestore = null;
+  // Örnek yollar, Rust'taki gibi platforma uygun gösterilir.
+  const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const DATA_DIR = IS_MAC
+    ? '/Users/kullanici/Library/Application Support/tr.yerel.yapilacaklar'
+    : 'C:\\Users\\Kullanıcı\\AppData\\Roaming\\tr.yerel.yapilacaklar';
+  const docPath = (name) => (IS_MAC ? `/Users/kullanici/Documents/${name}` : `C:\\Users\\Kullanıcı\\Documents\\${name}`);
   const backupInfo = (d, name) => ({
-    path: `C:\\Users\\Kullanıcı\\Documents\\${name}`,
+    path: docPath(name),
     file_name: name,
     saved_at: d.settings.last_backup ?? null,
     lists: d.lists.length,
@@ -186,7 +192,7 @@
       counts: counts(),
       settings: { ...db.settings },
       user_name: (db.settings.user_name || '').trim() || 'Kullanıcı',
-      data_dir: 'C:\\Users\\Kullanıcı\\AppData\\Roaming\\tr.yerel.yapilacaklar',
+      data_dir: DATA_DIR,
     }),
     get_tasks({ view, list_id, query }) {
       const T = today();

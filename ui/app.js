@@ -18,6 +18,13 @@
       t = setTimeout(() => fn(...a), ms);
     };
   };
+  // Platform: macOS'ta kısayollar Ctrl yerine ⌘ (Command) ile çalışır ve
+  // metinlerde macOS adları kullanılır. Tarayıcı önizlemesinde de aynı kural
+  // geçerlidir (Mac'teki tarayıcıda ⌘ kısayolları görünür).
+  const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const modKey = (e) => (IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  const kbd = (key) => (IS_MAC ? '⌘' + key : 'Ctrl+' + key);
+  const DEL_KEY = IS_MAC ? '⌫' : 'Delete';
   const store = {
     get(k, d) {
       try {
@@ -998,7 +1005,7 @@
           ${sw('myday_due_today', "Bugün son tarihli görevleri Günüm'de göster", false)}
         </div></div>
         <div class="st-section"><h3>Tema</h3><div class="p-card">
-          ${radio('light', 'Açık tema')}${radio('dark', 'Koyu tema')}${radio('system', 'Windows temamı kullan')}
+          ${radio('light', 'Açık tema')}${radio('dark', 'Koyu tema')}${radio('system', IS_MAC ? 'macOS temamı kullan' : 'Windows temamı kullan')}
         </div></div>
         <div class="st-section"><h3>Akıllı listeler</h3><div class="p-card">
           ${sw('smart_important', 'Önemli', true)}
@@ -1024,11 +1031,11 @@
         </div></div>
         <div class="st-section"><h3>Veriler</h3><div class="p-card">
           <div class="st-row"><span>Yerel SQLite veritabanı</span><button class="btn" data-act="open-data">Klasörü aç</button></div>
-          <div class="st-path">${esc(S.dataDir)}\\yapilacaklar.db</div>
+          <div class="st-path">${esc(S.dataDir)}${S.dataDir.includes('\\') ? '\\' : '/'}yapilacaklar.db</div>
         </div></div>
         <div class="st-section"><h3>Hakkında</h3><div class="p-card"><div class="st-about">
           <b>Yapılacaklar 1.2.0</b><br>Rust, Tauri ve SQLite ile geliştirildi. Verileriniz yalnızca bu bilgisayarda saklanır.<br><br>
-          <b>Klavye kısayolları</b><br>Ctrl+N: Yeni görev · Ctrl+L: Yeni liste · Ctrl+F: Ara<br>Ctrl+D: Tamamla · Ctrl+T: Günüm · Ctrl+I: Önemli<br>Delete: Görevi sil · Esc: Paneli kapat · Ctrl+P: Yazdır
+          <b>Klavye kısayolları</b><br>${kbd('N')}: Yeni görev · ${kbd('L')}: Yeni liste · ${kbd('F')}: Ara<br>${kbd('D')}: Tamamla · ${kbd('T')}: Günüm · ${kbd('I')}: Önemli<br>${DEL_KEY}: Görevi sil · Esc: Paneli kapat · ${kbd('P')}: Yazdır
         </div></div></div>
       </div>`;
     });
@@ -2479,6 +2486,7 @@
     });
     $('#profile').addEventListener('click', toggleSettings);
     $('#btnNewList').addEventListener('click', () => newList());
+    $('#btnNewList').title = `Yeni liste (${kbd('L')})`;
     $('#btnNewGroup').addEventListener('click', newGroup);
 
     const nav = $('#nav');
@@ -2941,7 +2949,7 @@
       e.preventDefault();
       return refresh();
     }
-    if (e.ctrlKey && !e.altKey) {
+    if (modKey(e) && !e.altKey) {
       if (k === 'n') {
         e.preventDefault();
         const inp = $('#addInput');
@@ -2989,9 +2997,11 @@
       }
     }
     if (typing) return;
-    if (e.key === 'Delete' && S.view.type === 'vault' && S.vaultSel) return deleteVaultEntry(S.vaultSel);
-    if (e.key === 'Delete' && S.selectedId) return deleteTask(S.selectedId);
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.ctrlKey) {
+    // Mac klavyelerindeki "delete" tuşu Backspace gönderir (⌘⌫ de kabul edilir).
+    const del = e.key === 'Delete' || (IS_MAC && e.key === 'Backspace');
+    if (del && S.view.type === 'vault' && S.vaultSel) return deleteVaultEntry(S.vaultSel);
+    if (del && S.selectedId) return deleteTask(S.selectedId);
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.ctrlKey && !e.metaKey) {
       const ids = visibleTaskIds();
       if (!ids.length) return;
       e.preventDefault();
