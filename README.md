@@ -126,8 +126,9 @@ flowchart LR
 
 ## Kurulum (son kullanıcı)
 
-[Sürümler (Releases)](https://github.com/mdemirci10/RustTodo/releases/latest) sayfasından `Yapilacaklar_1.0.0_x64-setup.exe` dosyasını indirip çalıştırın. Kurulum yönetici izni istemez; uygulama yalnızca o kullanıcı için kurulur. Başlat menüsünde **Yapılacaklar** klasörü oluşur.
+[Sürümler (Releases)](https://github.com/mdemirci10/RustTodo/releases/latest) sayfasından en son sürümün kurulum dosyasını (`Yapilacaklar_<sürüm>_x64-setup.exe`) indirip çalıştırın. Kurulum yönetici izni istemez; uygulama yalnızca o kullanıcı için kurulur. Başlat menüsünde **Yapılacaklar** klasörü oluşur.
 
+- Güncelleme: Uygulamayı kapatıp yeni sürümün kurulum dosyasını çalıştırın. Kurulum eskisinin üzerine yapılır ve verileriniz korunur.
 - Gereksinim: Windows 10 veya 11 (64 bit). Uygulama Microsoft Edge WebView2 kullanır; Windows 11'de zaten yüklüdür. Eksikse kurulum programı internetten indirip kurar.
 - Kaldırma: *Ayarlar → Uygulamalar → Yüklü uygulamalar → Yapılacaklar → Kaldır*.
 
