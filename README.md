@@ -4,6 +4,7 @@
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white)](https://tauri.app/)
 [![SQLite](https://img.shields.io/badge/SQLite-yerel-003b57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?logo=windows&logoColor=white)](#kurulum-son-kullanıcı)
+[![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-green)](LICENSE)
 
 Rust (Tauri 2) ile yazılmış, Microsoft To Do düzenini örnek alan Türkçe bir Windows masaüstü görev yöneticisi. Tüm veriler bilgisayarınızdaki yerel bir **SQLite** veritabanında saklanır; internet bağlantısı veya hesap gerekmez.
 
@@ -211,6 +212,10 @@ dev/
 docs/gifs/            README'deki hareketli ekran görüntüleri
 app-icon.svg          Uygulama simgesi kaynağı (cargo tauri icon app-icon.svg)
 ```
+
+## Lisans
+
+Bu proje [MIT Lisansı](LICENSE) ile yayınlanmaktadır.
 
 ---
 

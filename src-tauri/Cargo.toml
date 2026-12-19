@@ -5,6 +5,8 @@ description = "Yapılacaklar - yerel SQLite veritabanı kullanan görev yönetic
 authors = ["Yapılacaklar"]
 edition = "2021"
 rust-version = "1.77"
+license = "MIT"
+repository = "https://github.com/mdemirci10/RustTodo"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
