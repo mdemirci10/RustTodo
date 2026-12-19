@@ -141,7 +141,7 @@ flowchart LR
 
 ### macOS (Apple Silicon)
 
-[Sürümler (Releases)](https://github.com/mdemirci10/RustTodo/releases/latest) sayfasından `Yapılacaklar_<sürüm>_aarch64.dmg` dosyasını indirip açın ve **Yapılacaklar** simgesini **Applications** (Uygulamalar) klasörüne sürükleyin.
+[Sürümler (Releases)](https://github.com/mdemirci10/RustTodo/releases/latest) sayfasından `Yapilacaklar_<sürüm>_aarch64.dmg` dosyasını indirip açın ve **Yapılacaklar** simgesini **Applications** (Uygulamalar) klasörüne sürükleyin.
 
 - Gereksinim: Apple Silicon (M1 ve sonrası) işlemcili bir Mac, macOS 11 Big Sur veya sonrası. Intel Mac'ler için paketin `--universal` seçeneğiyle derlenmesi gerekir (aşağıya bakın).
 - İlk açılış: Uygulama Apple tarafından onaylanmadığı (notarize edilmediği) için macOS ilk açılışta *"Yapılacaklar" açılamadı* uyarısı gösterir. Uyarıyı kapatın, *Sistem Ayarları → Gizlilik ve Güvenlik* bölümünün altındaki **Yine de Aç** düğmesine tıklayın ve onaylayın. Bu yalnızca bir kez gerekir. İsterseniz Terminal'de şu komutla da açılabilir hâle getirebilirsiniz:
@@ -217,7 +217,7 @@ Proje kökünde:
 dev/build-macos.sh
 ```
 
-Betik gerekli araçları denetler, Apple Silicon için derler ve DMG'yi `kurulum/Yapılacaklar_<sürüm>_aarch64.dmg` olarak kopyalar. Hem Apple Silicon hem Intel Mac'te çalışan tek bir paket için:
+Betik gerekli araçları denetler, Apple Silicon için derler ve DMG'yi `kurulum/Yapilacaklar_<sürüm>_aarch64.dmg` olarak kopyalar. Hem Apple Silicon hem Intel Mac'te çalışan tek bir paket için:
 
 ```bash
 dev/build-macos.sh --universal

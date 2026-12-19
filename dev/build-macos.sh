@@ -5,7 +5,8 @@
 #   dev/build-macos.sh              Apple Silicon (M1/M2/M3/M4…) için
 #   dev/build-macos.sh --universal  Apple Silicon + Intel Mac için tek paket
 #
-# Çıktı: kurulum/Yapılacaklar_<sürüm>_<mimari>.dmg (kurulum/ git'e girmez)
+# Çıktı: kurulum/Yapilacaklar_<sürüm>_<mimari>.dmg (kurulum/ git'e girmez; ad, GitHub
+# Releases'teki Windows dosyası gibi ASCII yazılır)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -49,7 +50,7 @@ DMG="$(ls -t "$BUNDLE"/dmg/*.dmg 2>/dev/null | head -n1 || true)"
 [[ -n "$DMG" ]] || hata "DMG dosyası bulunamadı: $BUNDLE/dmg/"
 
 mkdir -p "$ROOT/kurulum"
-OUT="$ROOT/kurulum/Yapılacaklar_${VERSION}_${ARCH}.dmg"
+OUT="$ROOT/kurulum/Yapilacaklar_${VERSION}_${ARCH}.dmg"
 cp -f "$DMG" "$OUT"
 echo
 echo "Hazır: $OUT"
