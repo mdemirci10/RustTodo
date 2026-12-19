@@ -42,6 +42,8 @@ Türkçe karakter duyarlı arama ("DİŞ" araması "Diş hekimi"ni bulur), göre
 - **Arama:** Başlık, not ve adımlarda Türkçe karakter duyarlı arama (İ/ı doğru eşleşir).
 - **Görünüm:** Açık/koyu/Windows teması; her liste için 10 renk ve 5 manzara arka planı.
 - **Sürükle-bırak:** Görevleri sıralama, kenar çubuğundaki bir listeye/Önemli'ye/Günüm'e bırakarak taşıma, dosyaları panele bırakarak ekleme.
+- **Parolalar (basit parola kasası):** Site/uygulama adı, kullanıcı adı, parola, web adresi ve not saklama; kopyalama, göster/gizle, güçlü parola üretme ve arama. Kayıtlar bir ana parolayla şifrelenir; kasa elle veya belirlenen süre hareketsiz kalınca kilitlenir. Ana parola unutulursa kayıtlar kurtarılamaz (kasa yalnızca sıfırlanabilir).
+- **Yedekleme ve geri yükleme:** *Ayarlar → Yedekleme* bölümünden tüm veriler (listeler, görevler, adımlar, ekler, ayarlar ve şifreli parola kasası) tek bir dosyaya kaydedilir ve başka bir bilgisayarda geri yüklenerek kalınan yerden devam edilir. Geri yüklemeden önce mevcut verilerin bir kopyası otomatik olarak saklanır.
 - **Klavye kısayolları:** aşağıdaki tabloya bakın.
 
 ### Klavye kısayolları
@@ -50,13 +52,13 @@ Türkçe karakter duyarlı arama ("DİŞ" araması "Diş hekimi"ni bulur), göre
 |---|---|
 | `Ctrl+N` | Yeni görev |
 | `Ctrl+L` | Yeni liste |
-| `Ctrl+F` | Ara |
+| `Ctrl+F` | Ara (Parolalar'da kayıtlar arasında) |
 | `Ctrl+D` | Seçili görevi tamamla |
 | `Ctrl+T` | Seçili görevi Günüm'e ekle/kaldır |
 | `Ctrl+I` | Seçili görevi önemli yap |
 | `Ctrl+P` | Listeyi yazdır |
 | `Ctrl+R` / `F5` | Yenile |
-| `Delete` | Seçili görevi sil |
+| `Delete` | Seçili görevi veya parola kaydını sil |
 | `Esc` | Paneli / menüyü kapat |
 | `↑` / `↓` | Görevler arasında gezin |
 
@@ -74,13 +76,19 @@ flowchart LR
     C["db.rs<br/>şema, geçişler, sorgular"]
     D["recurrence.rs<br/>yineleme kuralları"]
     E["reminders.rs<br/>arka plan iş parçacığı"]
+    V["vault.rs<br/>parola kasası, şifreleme"]
+    K["backup.rs<br/>yedekleme, geri yükleme"]
   end
   F[("yapilacaklar.db<br/>SQLite")]
   G["Windows bildirimi"]
   A -- "invoke()" --> B
   B --> C
+  B --> V
+  B --> K
   C --> D
   C <--> F
+  V <--> F
+  K <--> F
   E --> C
   E -- "reminders olayı" --> A
   E --> G
@@ -91,12 +99,14 @@ flowchart LR
 | Dil | **[Rust](https://www.rust-lang.org/)** (2021 sürümü, ≥ 1.77) | Tüm iş mantığı, veri erişimi ve arka plan işleri |
 | Masaüstü çatısı | **[Tauri 2](https://tauri.app/)** | Pencere yönetimi, Rust ↔ JavaScript köprüsü (`#[tauri::command]` / `invoke`), olaylar ve paketleme |
 | Görüntüleme motoru | **Microsoft Edge WebView2** | Arayüzü çizer. Chromium'u uygulamanın içine gömmek yerine Windows'ta hazır bulunan motor kullanıldığı için çıktı çok küçüktür |
-| Veritabanı | **[SQLite](https://www.sqlite.org/)** · [`rusqlite`](https://crates.io/crates/rusqlite) (`bundled`) | Görevler, listeler, gruplar, adımlar, ayarlar ve dosya ekleri (BLOB). SQLite uygulamanın içine derlenir, ayrı bir DLL gerekmez |
+| Veritabanı | **[SQLite](https://www.sqlite.org/)** · [`rusqlite`](https://crates.io/crates/rusqlite) (`bundled`, `backup`) | Görevler, listeler, gruplar, adımlar, ayarlar ve dosya ekleri (BLOB). SQLite uygulamanın içine derlenir, ayrı bir DLL gerekmez. Geri yükleme SQLite'ın yedekleme API'sini kullanır |
 | Bildirimler | [`tauri-plugin-notification`](https://crates.io/crates/tauri-plugin-notification) | Anımsatıcı zamanı gelince Windows bildirimi |
+| Dosya iletişim kutuları | [`tauri-plugin-dialog`](https://crates.io/crates/tauri-plugin-dialog) | Yedeğin kaydedileceği ve geri yüklenecek dosyanın seçilmesi (yalnızca Rust tarafından açılır) |
 | Serileştirme | [`serde`](https://serde.rs/), `serde_json` | Rust veri türlerini arayüze JSON olarak aktarma |
 | Tarih ve saat | [`chrono`](https://crates.io/crates/chrono) | Son tarih, anımsatıcı ve yineleme hesapları |
 | Dosya ekleri | [`base64`](https://crates.io/crates/base64) | Arayüzden gelen dosya içeriğini çözme |
 | Sistem entegrasyonu | [`open`](https://crates.io/crates/open) | Ekleri ve veri klasörünü Windows'taki varsayılan uygulamayla açma |
+| Parola kasası | [`argon2`](https://crates.io/crates/argon2), [`chacha20poly1305`](https://crates.io/crates/chacha20poly1305), [`zeroize`](https://crates.io/crates/zeroize) | Ana paroladan anahtar türetme (Argon2id), kayıtları şifreleme (XChaCha20-Poly1305) ve anahtarı bellekten silme |
 | Arayüz | **HTML, CSS, saf JavaScript** | Herhangi bir çatı (React vb.) veya derleme adımı yok; Node.js gerekmez |
 | Görsel dil | Segoe UI Variable, Segoe Fluent Icons, SVG | Windows 11 Fluent görünümü; CSS değişkenleriyle açık/koyu tema ve liste renkleri; manzara arka planları SVG |
 | Kurulum paketi | **NSIS** (Tauri paketleyicisi) | Yönetici izni istemeyen, kullanıcı başına kurulum; WebView2 eksikse indirip kurar |
@@ -107,9 +117,11 @@ flowchart LR
 - **Veri erişimi:** SQLite bağlantısı Tauri durumunda `Mutex<rusqlite::Connection>` olarak tutulur. WAL günlük kipi ve yabancı anahtar denetimi açıktır; şema sürümü `PRAGMA user_version` ile izlenir ve geçişler (migration) açılışta uygulanır. Birden çok kaydı değiştiren işlemler tek bir veritabanı işlemi (transaction) içinde yapılır.
 - **Yinelenen görevler:** Kural `aralık|birim|günler` biçiminde saklanır (ör. `1|week|1,2,3,4,5` hafta içi, `2|week|1,3` iki haftada bir Pazartesi ve Çarşamba). Yinelenen bir görev tamamlandığında bir sonraki görev aynı işlem içinde oluşturulur.
 - **Anımsatıcılar:** Ayrı bir iş parçacığı 15 saniyede bir zamanı gelen anımsatıcıları denetler, Windows bildirimi gösterir ve arayüze `reminders` olayını gönderir.
+- **Parola kasası:** Ana paroladan Argon2id (19 MiB, 2 geçiş) ile bir anahtar türetilir; bu anahtar, kayıtları şifreleyen rastgele veri anahtarını şifreler. Her kayıt XChaCha20-Poly1305 ile ayrı ayrı şifrelenip `vault_entries` tablosunda saklanır; ana parola hiçbir yerde saklanmaz. Veri anahtarı yalnızca kasa açıkken bellekte durur, kilitlenince ve uygulama kapanınca silinir. Ana parola değiştirildiğinde yalnızca veri anahtarı yeniden şifrelenir. Bu basit bir kasadır: tarayıcı eklentisi, eşitleme veya panoyu otomatik temizleme yoktur; kopyalanan parola panoda kalır.
+- **Yedekleme:** Yedek, veritabanının `VACUUM INTO` ile alınmış tutarlı bir kopyasıdır (tek bir SQLite dosyası). SQLite dosya biçimi işletim sisteminden bağımsız olduğu için dosya başka bir bilgisayara taşınabilir. Geri yüklenecek dosya önce bir çalışma kopyasına alınıp denetlenir (uygulama kimliği, şema sürümü, bütünlük) ve daha eski bir sürümle alınmışsa güncel şemaya yükseltilir. Onaydan sonra mevcut veriler `yedekler\` klasörüne kopyalanır ve yedek, SQLite yedekleme API'siyle tek işlemde etkin veritabanına aktarılır. Görevler ve ekler yedekte şifresizdir. Parola kayıtları yedekte de şifreli kalır ve yedeğin alındığı andaki ana parolayla açılır.
 - **Türkçe arama:** Karşılaştırmadan önce metin "katlanır" (`İ`, `I`, `ı` → `i`, ardından küçük harf); böylece "DİŞ", "diş" ve "Diş" birbirini bulur.
 - **Küçük çıktı:** Sürüm profili LTO, `codegen-units = 1`, `strip` ve `panic = "abort"` ile derlenir; kurulum dosyası yaklaşık 2,3 MB'tır.
-- **Testler:** `db.rs` ve `recurrence.rs` içindeki birim testleri bellek içi SQLite ile çalışır (`cargo test`).
+- **Testler:** `db.rs`, `recurrence.rs`, `vault.rs` ve `backup.rs` içindeki birim testleri bellek içi SQLite ya da geçici klasördeki dosyalarla çalışır (`cargo test`).
 - **Tarayıcı önizlemesi:** `dev/mock.js`, Rust komutlarını taklit eden ve verileri `localStorage`'da tutan sahte bir arka uçtur. Tauri bulunamazsa arayüz bunu yükler; böylece arayüz Rust derlemeden geliştirilebilir. Bu dosya kurulum paketine girmez.
 
 ## Kurulum (son kullanıcı)
@@ -129,7 +141,17 @@ Veritabanı şu dosyadadır:
 %APPDATA%\tr.yerel.yapilacaklar\yapilacaklar.db
 ```
 
-Uygulamadaki *Ayarlar → Veri klasörünü aç* bağlantısı bu klasörü açar. Yedek almak için uygulamayı kapatıp bu klasörü kopyalamanız yeterlidir. Uygulamayı kaldırmak verilerinizi silmez.
+Uygulamadaki *Ayarlar → Veri klasörünü aç* bağlantısı bu klasörü açar. Uygulamayı kaldırmak verilerinizi silmez.
+
+### Yedek alma ve başka bir bilgisayara taşıma
+
+1. *Ayarlar → Yedekleme → Yedek al* ile tüm verilerinizi tek bir dosyaya (ör. `Yapilacaklar-yedek-2026-12-19.db`) kaydedin. Dosyayı bir USB belleğe veya bulut klasörüne koyun.
+2. Yeni bilgisayarda (ya da formattan sonra) uygulamayı kurun, *Ayarlar → Yedekleme → Geri yükle* ile bu dosyayı seçin ve onaylayın.
+
+- Geri yükleme o bilgisayardaki tüm verilerin yerine yedektekileri koyar. Önceki verilerin bir kopyası veri klasöründeki `yedekler\` klasörüne kaydedilir.
+- Parolalara erişmek için yedeği aldığınızdaki ana parola gerekir.
+- Yedek dosyasında görevler ve ekler şifresizdir; dosyayı güvendiğiniz bir yerde saklayın.
+- Eski sürümlerden kalan bir `yapilacaklar.db` dosyası da (uygulama kapalıyken kopyalanmışsa) yedek gibi geri yüklenebilir.
 
 ## Geliştirme
 
@@ -202,6 +224,8 @@ src-tauri/
   src/models.rs       Arayüzle paylaşılan veri türleri
   src/recurrence.rs   Yineleme kuralları (+ testler)
   src/reminders.rs    Anımsatıcıları denetleyen arka plan iş parçacığı
+  src/vault.rs        Parola kasası: anahtar türetme ve şifreleme (+ testler)
+  src/backup.rs       Yedekleme ve geri yükleme (+ testler)
   tauri.conf.json     Pencere ve NSIS kurulum ayarları
 ui/
   index.html, styles.css, app.js   Arayüz

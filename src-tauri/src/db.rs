@@ -142,7 +142,7 @@ pub fn fold(s: &str) -> String {
 // Açılış ve şema
 // ---------------------------------------------------------------------------
 
-const SCHEMA_V1: &str = r#"
+pub(crate) const SCHEMA_V1: &str = r#"
 CREATE TABLE groups (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT    NOT NULL,
@@ -212,6 +212,39 @@ CREATE TABLE settings (
 );
 "#;
 
+/// Parola kasası (`vault.rs`). `vault` tek satırlıktır: ana paroladan türetilen
+/// anahtarla şifrelenmiş veri anahtarını ve Argon2 ayarlarını tutar.
+const SCHEMA_V2: &str = r#"
+CREATE TABLE vault (
+    id           INTEGER PRIMARY KEY CHECK (id = 1),
+    salt         BLOB    NOT NULL,
+    wrapped_key  BLOB    NOT NULL,
+    kdf_m        INTEGER NOT NULL,
+    kdf_t        INTEGER NOT NULL,
+    kdf_p        INTEGER NOT NULL,
+    created_at   TEXT    NOT NULL
+);
+
+CREATE TABLE vault_entries (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    data        BLOB    NOT NULL,
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL
+);
+"#;
+
+/// Veri klasöründeki veritabanı dosyasının adı.
+pub const DB_FILE: &str = "yapilacaklar.db";
+
+/// `init`'in yükselttiği en son şema sürümü (`PRAGMA user_version`). Yeni bir
+/// şema adımı eklerken bunu da artırın; yedekten geri yükleme daha yeni bir
+/// sürümle alınmış yedekleri bununla reddeder.
+pub const SCHEMA_VERSION: i64 = 2;
+
+/// SQLite başlığındaki `application_id` ("YAPL"); yedek dosyalarını tanımak için.
+/// 1.1.0'dan önce oluşturulan veritabanlarında 0'dır, `init` ayarlar.
+pub const APP_ID: i64 = 0x5941_504C;
+
 pub fn open(path: &Path) -> AppResult<Connection> {
     let conn = Connection::open(path)?;
     init(&conn)?;
@@ -234,6 +267,16 @@ pub fn init(conn: &Connection) -> AppResult<()> {
         )?;
         tx.execute_batch("PRAGMA user_version = 1;")?;
         tx.commit()?;
+    }
+    if version < 2 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(SCHEMA_V2)?;
+        tx.execute_batch("PRAGMA user_version = 2;")?;
+        tx.commit()?;
+    }
+    let app_id: i64 = conn.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+    if app_id != APP_ID {
+        conn.execute_batch(&format!("PRAGMA application_id = {APP_ID};"))?;
     }
     Ok(())
 }
@@ -1181,6 +1224,18 @@ mod tests {
         // İkinci init şemayı yeniden kurmaz.
         init(&c).unwrap();
         assert_eq!(get_lists(&c).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn upgrades_v1_database() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA_V1).unwrap();
+        c.execute_batch("PRAGMA user_version = 1;").unwrap();
+        init(&c).unwrap();
+        let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, SCHEMA_VERSION);
+        let n: i64 = c.query_row("SELECT COUNT(*) FROM vault_entries", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
     }
 
     #[test]

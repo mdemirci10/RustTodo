@@ -158,6 +158,51 @@ pub struct SidebarItem {
     pub group_id: Option<i64>,
 }
 
+/// Parola kasasındaki bir kaydın şifrelenen alanları. Arayüz güncellemede
+/// her zaman tüm alanları gönderir; eksik alan boş metin sayılır.
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct VaultFields {
+    pub title: String,
+    pub username: String,
+    pub password: String,
+    pub url: String,
+    pub note: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct VaultEntry {
+    pub id: i64,
+    #[serde(flatten)]
+    pub fields: VaultFields,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct VaultStatus {
+    /// Ana parola belirlenip kasa oluşturuldu mu?
+    pub initialized: bool,
+    /// Kasa şu an açık mı (veri anahtarı bellekte mi)?
+    pub unlocked: bool,
+}
+
+/// Bir yedek dosyasının özeti: kaydedilen ya da geri yüklenmek üzere seçilen yedek.
+#[derive(Serialize, Debug)]
+pub struct BackupInfo {
+    pub path: String,
+    pub file_name: String,
+    /// Yedeğin alındığı zaman (`YYYY-MM-DDTHH:MM:SS`). Uygulamanın kendi
+    /// yedeklerinde vardır; elle kopyalanmış bir veritabanında `None` olabilir.
+    pub saved_at: Option<String>,
+    pub lists: i64,
+    pub tasks: i64,
+    pub attachments: i64,
+    /// Parola kasası oluşturulmuş mu?
+    pub vault: bool,
+    pub vault_entries: i64,
+}
+
 pub fn double_option<'de, T, D>(de: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,

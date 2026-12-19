@@ -2,7 +2,7 @@
    Rust komutlarının davranışını taklit eder, verileri localStorage'da tutar. */
 (() => {
   'use strict';
-  const KEY = 'yapilacaklar.mock.v1';
+  const KEY = 'yapilacaklar.mock.v2';
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const nowStr = () => {
@@ -33,7 +33,7 @@
   const nextId = () => db.seq++;
 
   function seed() {
-    db = { seq: 1, lists: [], groups: [], tasks: [], steps: [], attachments: [], settings: {} };
+    db = { seq: 1, lists: [], groups: [], tasks: [], steps: [], attachments: [], settings: {}, vault: null, vault_entries: [] };
     const list = (o) => {
       const l = { id: nextId(), name: '', theme: 'blue', group_id: null, position: db.lists.length, sort_by: 'manual', sort_asc: true, show_completed: true, is_default: false, ...o };
       db.lists.push(l);
@@ -136,6 +136,47 @@
     else dt.setFullYear(dt.getFullYear() + n);
     return ymd(dt);
   }
+
+  // Parola kasası. Önizlemede gerçek şifreleme YOKTUR: ana parola ve kayıtlar
+  // localStorage'da düz metin durur. Önizlemeye gerçek parolalarınızı girmeyin.
+  // Uygulamada olduğu gibi kasa her açılışta kilitli başlar.
+  let vaultOpen = false;
+  const chars = (s, n) => [...String(s ?? '')].slice(0, n).join('');
+  const vaultStatus = () => ({ initialized: !!db.vault, unlocked: vaultOpen && !!db.vault });
+  const needOpen = () => {
+    if (!vaultOpen || !db.vault) throw 'Parola kasası kilitli.';
+  };
+  const checkMaster = (m) => {
+    if ([...String(m || '')].length < 8) throw 'Ana parola en az 8 karakter olmalı.';
+  };
+  function vaultClean(f) {
+    const title = chars(String(f.title ?? '').trim(), 255);
+    if (!title) throw 'Ad boş olamaz.';
+    return {
+      title,
+      username: chars(String(f.username ?? '').trim(), 255),
+      password: chars(f.password, 1024),
+      url: chars(String(f.url ?? '').trim(), 2048),
+      note: chars(f.note, 20000),
+    };
+  }
+
+  // Yedekleme: önizlemede dosya iletişim kutusu yoktur. "Yedek al" yedeği
+  // localStorage'a (BACKUP_KEY) yazar; "Geri yükle" her zaman son alınan yedeği
+  // seçilmiş sayar. Geri yüklemeden önceki veri SAFETY_KEY'de tutulur.
+  const BACKUP_KEY = 'yapilacaklar.mock.yedek';
+  const SAFETY_KEY = 'yapilacaklar.mock.geri-yukleme-oncesi';
+  let pendingRestore = null;
+  const backupInfo = (d, name) => ({
+    path: `C:\\Users\\Kullanıcı\\Documents\\${name}`,
+    file_name: name,
+    saved_at: d.settings.last_backup ?? null,
+    lists: d.lists.length,
+    tasks: d.tasks.length,
+    attachments: d.attachments.length,
+    vault: !!d.vault,
+    vault_entries: (d.vault_entries || []).length,
+  });
 
   const H = {
     get_state: () => ({
@@ -332,6 +373,85 @@
       db.settings[key] = value;
     },
     open_data_folder() {},
+
+    vault_status: vaultStatus,
+    vault_setup({ master }) {
+      if (db.vault) throw 'Parola kasası zaten oluşturulmuş.';
+      checkMaster(master);
+      db.vault = { master, created_at: nowStr() };
+      db.vault_entries = [];
+      vaultOpen = true;
+      return vaultStatus();
+    },
+    vault_unlock({ master }) {
+      if (!db.vault) throw 'Parola kasası henüz oluşturulmadı.';
+      if (master !== db.vault.master) throw 'Ana parola yanlış.';
+      vaultOpen = true;
+      return vaultStatus();
+    },
+    vault_lock() {
+      vaultOpen = false;
+    },
+    vault_change_master({ old_master, new_master }) {
+      if (!db.vault) throw 'Parola kasası henüz oluşturulmadı.';
+      if (old_master !== db.vault.master) throw 'Mevcut ana parola yanlış.';
+      checkMaster(new_master);
+      db.vault.master = new_master;
+    },
+    vault_reset() {
+      db.vault = null;
+      db.vault_entries = [];
+      vaultOpen = false;
+    },
+    vault_list() {
+      needOpen();
+      return db.vault_entries.slice().sort((a, b) => a.id - b.id);
+    },
+    vault_create({ entry }) {
+      needOpen();
+      const e = { id: nextId(), ...vaultClean(entry), created_at: nowStr(), updated_at: nowStr() };
+      db.vault_entries.push(e);
+      return e;
+    },
+    vault_update({ id, entry }) {
+      needOpen();
+      const e = db.vault_entries.find((x) => x.id === id);
+      if (!e) throw 'Kayıt bulunamadı.';
+      Object.assign(e, vaultClean(entry), { updated_at: nowStr() });
+      return e;
+    },
+    vault_delete({ id }) {
+      needOpen();
+      db.vault_entries = db.vault_entries.filter((e) => e.id !== id);
+    },
+
+    backup_export() {
+      db.settings.last_backup = nowStr();
+      const name = `Yapilacaklar-yedek-${today()}.db`;
+      localStorage.setItem(BACKUP_KEY, JSON.stringify({ app: 'yapilacaklar', name, db }));
+      return backupInfo(db, name);
+    },
+    backup_import_prepare() {
+      pendingRestore = null;
+      let b = null;
+      try {
+        b = JSON.parse(localStorage.getItem(BACKUP_KEY));
+      } catch {}
+      if (!b) throw 'Önizlemede önce "Yedek al" ile bir yedek oluşturun.';
+      if (b.app !== 'yapilacaklar' || !b.db?.lists) throw 'Seçilen dosya bir Yapılacaklar yedeği değil.';
+      pendingRestore = b.db;
+      return backupInfo(b.db, b.name);
+    },
+    backup_import_finish({ apply }) {
+      const d = pendingRestore;
+      pendingRestore = null;
+      if (!apply) return;
+      if (!d) throw 'Önce geri yüklenecek yedeği seçin.';
+      localStorage.setItem(SAFETY_KEY, JSON.stringify(db));
+      db = { vault: null, vault_entries: [], ...d };
+      vaultOpen = false;
+    },
+    open_backup_folder() {},
   };
 
   db = load();
@@ -344,6 +464,10 @@
   };
   window.__MOCK_RESET__ = () => {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(BACKUP_KEY);
+    localStorage.removeItem(SAFETY_KEY);
+    vaultOpen = false;
+    pendingRestore = null;
     db = seed();
   };
 })();

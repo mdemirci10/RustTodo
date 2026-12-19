@@ -19,7 +19,7 @@ Cargo projesi `src-tauri/` içindedir; Cargo komutlarını orada çalıştırın
 | Arayüzü Rust derlemeden önizle | `powershell -NoProfile -ExecutionPolicy Bypass -File dev\serve.ps1` → <http://localhost:5178/> |
 | README GIF'lerini yeniden üret | önizleme sunucusu açıkken `python dev\record_gifs.py [sahne-adı]` |
 
-- Testler `db.rs` ve `recurrence.rs` içindedir, bellek içi SQLite kullanır ve pencere açmaz. Veri katmanındaki bir değişiklik `db.rs` testleriyle doğrulanabilir.
+- Testler `db.rs`, `recurrence.rs`, `vault.rs` ve `backup.rs` içindedir ve pencere açmaz. `backup.rs` testleri `%TEMP%` altında gerçek dosyalar kullanır, diğerleri bellek içi SQLite kullanır. Veri katmanındaki bir değişiklik `db.rs` testleriyle doğrulanabilir.
 - Kod şu an `rustfmt` biçiminde **değildir**; `cargo fmt` neredeyse her dosyayı değiştirir. İstenmedikçe toplu biçimlendirme yapmayın, yalnızca değiştirdiğiniz kodu düzenleyin.
 - Node.js/npm yoktur ve gerekmez. Arayüze paket yöneticisi, paketleyici veya derleme adımı eklemeyin.
 - Yerel `.cargo/config.toml` (gitignore'da) derleme çıktısını proje dışına taşıyabilir. Çıktıyı `src-tauri/target` yerine `cargo metadata --format-version 1 --no-deps` çıktısındaki `target_directory` altında arayın.
@@ -52,8 +52,25 @@ Bir komut eklerken veya parametrelerini ya da dönüş biçimini değiştirirken
 - `categories` veritabanında virgülle ayrılmış metin, API'de `Vec<String>`'dir.
 - Ekler `attachments.data` BLOB sütunundadır (dosya başına en çok 25 MB, `MAX_ATTACHMENT`). Arayüz içeriği base64 gönderir. Açılırken `%TEMP%\Yapilacaklar\<id>\` altına yazılıp `open::that` ile açılır.
 - Ayarlar `settings` anahtar/değer tablosundadır; bayraklar `'1'`/`'0'` olarak saklanır (`db::flag`, `app.js`'teki `flag()`). Akıllı listelerin görünüm tercihleri (tema, sıralama) `view_<tür>` anahtarında JSON olarak, kullanıcı listelerininki `lists` tablosunun sütunlarında tutulur (`viewPrefs()` / `setViewPrefs()`).
-- Şema sürümü `PRAGMA user_version` ile izlenir. Şemayı değiştirirken `init` içine yeni bir adım ekleyin (`if version < 2 { …; PRAGMA user_version = 2 }`). `SCHEMA_V1`'i değiştirmeyin; mevcut kullanıcı veritabanları onunla oluşturuldu.
+- Şema sürümü `PRAGMA user_version` ile izlenir. Şemayı değiştirirken `init` içine yeni bir adım ekleyin (`if version < 2 { …; PRAGMA user_version = 2 }`) ve `db::SCHEMA_VERSION`'ı da artırın (geri yükleme daha yeni sürümlü yedekleri bununla reddeder). `SCHEMA_V1`'i değiştirmeyin; mevcut kullanıcı veritabanları onunla oluşturuldu.
 - Türkçe arama katlaması (`İ`, `I`, `ı` → `i`, sonra küçük harf) Rust'ta `db::fold`, mock'ta `fold` içindedir. İkisi aynı kalmalıdır.
+
+### Parola kasası (`vault.rs`)
+
+- Kenar çubuğundaki "Parolalar" bölümü (`S.view.type === 'vault'`) görev değil, ayrı bir veri türüdür: şema v2'deki `vault` (tek satır: tuz, şifreli veri anahtarı, Argon2 ayarları) ve `vault_entries` (kayıt başına `nonce || şifreli JSON`) tablolarında tutulur. Mantık `db.rs`'de değil `vault.rs`'dedir; o da Tauri'den bağımsızdır ve kendi testleri vardır.
+- Ana paroladan Argon2id ile türetilen anahtar, rastgele veri anahtarını şifreler; kayıtlar veri anahtarıyla XChaCha20-Poly1305 ile şifrelenir. Ana parola saklanmaz; unutulursa yalnızca `vault_reset` ile her şey silinebilir. Kayıtların hiçbir alanını (başlık dahil) düz metin olarak veritabanına yazmayın.
+- Veri anahtarı yalnızca kasa açıkken `AppState::vault` (`Mutex<Option<vault::Key>>`, `Zeroizing`) içinde durur. İki kilit birlikte gerekiyorsa sıra her zaman önce `db`, sonra `vault`'tur (`commands::with_key`). Ana parola alan komutlar Argon2 süresince pencereyi dondurmamak için `#[tauri::command(async, ...)]` ile tanımlıdır.
+- Arayüz çözülmüş kayıtları yalnızca `S.vault.entries` içinde ve kasa açıkken tutar; `lockVault()` bunları siler. Otomatik kilit `app.js`'tedir (`vault_lock_minutes` ayarı, kullanıcı etkinliğiyle yenilenen zamanlayıcı). `vault_update` her zaman kaydın tüm alanlarını alır (kısmi güncelleme yoktur).
+- `dev/mock.js`'teki kasa gerçek şifreleme yapmaz (ana parola ve kayıtlar `localStorage`'da düz metindir); yalnızca davranışı ve hata metinlerini taklit eder.
+
+### Yedekleme (`backup.rs`)
+
+- Yedek, veritabanının `VACUUM INTO` ile alınmış tek dosyalık kopyasıdır; tüm tablolar (kasa dahil, şifreli hâliyle) kendiliğinden yedeğe girer. Kalıcı veriyi her zaman veritabanında tutun: veritabanı dışında tutulan bir dosya yedeğe girmez. Veritabanına mutlak dosya yolu da yazmayın; yedek başka bir bilgisayara ve işletim sistemine taşınabilmelidir.
+- Yedek dosyaları SQLite başlığındaki `application_id` (`db::APP_ID`, `init` ayarlar) ile tanınır; 1.1.0'dan önceki veritabanlarında bu değer 0'dır ve onlar da kabul edilir.
+- Geri yükleme iki komuttur. `backup_import_prepare` seçilen dosyayı veri klasöründe `geri-yukleme.tmp` çalışma kopyasına alır, denetler (`application_id`, tablolar, `SCHEMA_VERSION`, `quick_check`) ve `db::init` ile güncel şemaya yükseltir; canlı veritabanına dokunmaz. `backup_import_finish(apply)` ise önce mevcut veriyi `yedekler/geri-yukleme-oncesi-*.db` dosyasına kopyalar, sonra çalışma kopyasını SQLite yedekleme API'siyle açık bağlantıya tek işlemde aktarır ve kasa anahtarını siler (kilit sırası yine önce `db`, sonra `vault`). Yarıda kalan çalışma kopyası açılışta `main.rs`'de silinir.
+- Dosya iletişim kutuları Rust'ta `tauri-plugin-dialog` ile açılır (`blocking_*`). Bu nedenle komutlar `async` tanımlıdır (ana iş parçacığında çalışmamalıdır) ve iletişim kutusu açıkken veritabanı kilitlenmez. Arayüz eklentiyi doğrudan çağırmadığı için `capabilities` içinde iletişim kutusu izni yoktur.
+- Son yedeğin zamanı `last_backup` ayarındadır ve yedeğin içine de yazılır. Geri yüklemeden sonra arayüz `lockVault()` ile kasayı kilitler, durumu yeniden yükler ve Günüm'e geçer.
+- `dev/mock.js`'te dosya iletişim kutusu yoktur. "Yedek al" yedeği `localStorage`'a (`yapilacaklar.mock.yedek`) yazar, "Geri yükle" ise son alınan yedeği seçilmiş sayar.
 
 ### Sıralama
 
@@ -64,7 +81,7 @@ Sunucu varsayılan sırayı döndürür (`position`; Planlanan'da tarih, Tamamla
 - Simgeler Segoe Fluent Icons glif kodlarıyla çizilir (`G` nesnesi, `ic()`); harici simge kütüphanesi yoktur.
 - Temalar `THEMES` dizisindedir (10 renk ve `themes/*.svg` kullanan 5 `photo-*` manzara). Koyu mod `body.dark` sınıfıyla, renkler `styles.css`'teki CSS değişkenleriyle yönetilir.
 - `tauri.conf.json`: `withGlobalTauri: true` (arayüz `window.__TAURI__` kullanır, modül yoktur), `csp: null` ve `dragDropEnabled: false`. Sonuncusu HTML5 sürükle-bırakın (dosya bırakma dahil) WebView içinde çalışması için gereklidir; değiştirmeyin.
-- Tauri izinleri `capabilities/default.json`'dadır (yalnızca `core:default` ve `notification:default`). Yeni bir eklenti eklerseniz iznini buraya ekleyin.
+- Tauri izinleri `capabilities/default.json`'dadır (yalnızca `core:default` ve `notification:default`). Arayüzden çağrılacak yeni bir eklenti eklerseniz iznini buraya ekleyin. Yalnızca Rust'tan kullanılan eklentilerin (ör. `tauri-plugin-dialog`) izne ihtiyacı yoktur.
 
 ### Paketleme ve sürüm
 

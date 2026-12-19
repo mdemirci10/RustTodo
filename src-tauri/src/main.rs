@@ -1,32 +1,41 @@
 // Sürüm derlemesinde arka planda konsol penceresi açılmasın.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backup;
 mod commands;
 mod db;
 mod models;
 mod recurrence;
 mod reminders;
+mod vault;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::Manager;
 
-/// Uygulama genelinde paylaşılan durum: tek bir SQLite bağlantısı.
+/// Uygulama genelinde paylaşılan durum: tek bir SQLite bağlantısı ve kasa
+/// açıkken parola kasasının veri anahtarı (yalnızca bellekte tutulur).
 pub struct AppState {
     pub db: Mutex<rusqlite::Connection>,
+    pub vault: Mutex<Option<vault::Key>>,
     pub data_dir: PathBuf,
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        // Yalnızca Rust'tan (yedekleme komutları) kullanılır; arayüze izin verilmez.
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            let conn = db::open(&data_dir.join("yapilacaklar.db"))?;
+            // Yarıda kalmış bir geri yüklemenin çalışma kopyası.
+            backup::remove_db_files(&data_dir.join(backup::WORK_FILE));
+            let conn = db::open(&data_dir.join(db::DB_FILE))?;
             app.manage(AppState {
                 db: Mutex::new(conn),
+                vault: Mutex::new(None),
                 data_dir,
             });
             reminders::spawn(app.handle().clone());
@@ -58,6 +67,20 @@ fn main() {
             commands::reorder_sidebar,
             commands::set_setting,
             commands::open_data_folder,
+            commands::vault_status,
+            commands::vault_setup,
+            commands::vault_unlock,
+            commands::vault_lock,
+            commands::vault_change_master,
+            commands::vault_reset,
+            commands::vault_list,
+            commands::vault_create,
+            commands::vault_update,
+            commands::vault_delete,
+            commands::backup_export,
+            commands::backup_import_prepare,
+            commands::backup_import_finish,
+            commands::open_backup_folder,
         ])
         .run(tauri::generate_context!())
         .expect("Yapılacaklar başlatılamadı");

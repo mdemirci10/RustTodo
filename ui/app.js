@@ -45,6 +45,7 @@
     all: '\uE8A9', print: '\uE749', up: '\uE74A', copy: '\uE8C8', note: '\uE70B',
     moveTo: '\uE8DE', clock: '\uE823', paneClose: '\uE89F', view: '\uE890', hide: '\uED1A',
     info: '\uE946', doc: '\uE8A5', ungroup: '\uF169', folderOpen: '\uE838',
+    key: '\uE8D7', lock: '\uE72E', contact: '\uE77B', globe: '\uE774', shuffle: '\uE8B1',
   };
   const ic = (g, cls = '') => `<i class="ic ${cls}" aria-hidden="true">${g}</i>`;
 
@@ -177,6 +178,8 @@
     { key: 'completed', name: 'Tamamlanan', glyph: G.completed, color: '#107c10', theme: 'green', def: false },
   ];
   const COUNT_KEY = { myday: 'my_day', important: 'important', planned: 'planned', all: 'all' };
+  // Parola kasası görünümü. Akıllı liste değildir ama başlık ve tema için aynı biçimi kullanır.
+  const VAULT = { key: 'vault', name: 'Parolalar', glyph: G.key, color: '#b38600', theme: 'indigo' };
 
   const SORTS = [
     { key: 'important', label: 'Önem derecesi', glyph: G.star, chip: 'Önem derecesine göre sıralandı' },
@@ -217,10 +220,15 @@
     tasks: [],
     selectedId: null,
     detail: null,
-    panel: null, // 'detail' | 'suggest' | 'settings'
+    panel: null, // 'detail' | 'suggest' | 'settings' | 'vault'
     suggest: [],
     addOpts: {},
     openSections: store.get('openSections', {}),
+    // Parola kasası: kayıtlar yalnızca kasa açıkken bellekte tutulur.
+    vault: { initialized: false, unlocked: false, entries: [] },
+    vaultSel: null,
+    vaultShowPass: false,
+    vaultQuery: '',
   };
 
   let invoke = null;
@@ -245,7 +253,7 @@
   }
 
   const currentList = () => (S.view.type === 'list' ? S.lists.find((l) => l.id === S.view.listId) || null : null);
-  const smartDef = (k) => SMART.find((s) => s.key === k);
+  const smartDef = (k) => SMART.find((s) => s.key === k) || (k === VAULT.key ? VAULT : undefined);
   const viewKey = () => (S.view.type === 'list' ? `list:${S.view.listId}` : S.view.type);
 
   function viewPrefs() {
@@ -311,7 +319,10 @@
   }
   async function loadTasks() {
     const v = S.view;
-    if (v.type === 'search') {
+    if (v.type === 'vault') {
+      S.tasks = [];
+      await loadVault();
+    } else if (v.type === 'search') {
       S.tasks = S.query.trim() ? await call('get_tasks', { view: 'search', list_id: null, query: S.query }) : [];
     } else {
       S.tasks = await call('get_tasks', { view: v.type, list_id: v.listId ?? null, query: null });
@@ -453,7 +464,16 @@
           active: S.view.type === 'list' && S.view.listId === def.id,
         })
       : '';
-    $('#smartLists').innerHTML = smart + defHtml;
+    const vaultHtml = flag('show_vault', true)
+      ? navItemHtml({
+          attrs: 'data-vault="1"',
+          glyph: VAULT.glyph,
+          color: VAULT.color,
+          name: VAULT.name,
+          active: S.view.type === 'vault',
+        })
+      : '';
+    $('#smartLists').innerHTML = smart + defHtml + vaultHtml;
 
     $('#userLists').innerHTML = sidebarTree()
       .map((e) => {
@@ -488,16 +508,17 @@
     h.innerHTML = (emoji ? `<span class="title-emoji">${esc(emoji)}</span>` : '') + esc(text);
     h.classList.toggle('editable', !!(l && !l.is_default));
     h.title = l && !l.is_default ? 'Yeniden adlandırmak için tıklayın' : '';
-    $('#listSubtitle').textContent = vt === 'myday' ? longDate(S.today) : '';
+    $('#listSubtitle').textContent = vt === 'myday' ? longDate(S.today) : vt === 'vault' ? vaultSubtitle() : '';
     $('#btnSuggestions').classList.toggle('hidden', vt !== 'myday');
-    $('#btnSort').classList.toggle('hidden', ['search', 'completed', 'planned', 'all'].includes(vt));
+    $('#btnSort').classList.toggle('hidden', ['search', 'completed', 'planned', 'all', 'vault'].includes(vt));
+    $('#btnLock').classList.toggle('hidden', !(vt === 'vault' && S.vault.unlocked));
     $('#btnListMenu').classList.toggle('hidden', vt === 'search');
     document.title = `${text} - Yapılacaklar`;
 
     const prefs = viewPrefs();
     const s = SORTS.find((x) => x.key === prefs.sort_by);
     const chip = $('#sortChip');
-    const show = !!s && !['search', 'completed', 'planned', 'all'].includes(vt);
+    const show = !!s && !['search', 'completed', 'planned', 'all', 'vault'].includes(vt);
     chip.classList.toggle('hidden', !show);
     chip.innerHTML = show
       ? `<span>${esc(s.chip)}</span>
@@ -650,6 +671,11 @@
     all: { art: 'list', title: 'Henüz görev yok', text: 'Eklediğiniz tüm görevler burada listelenir.' },
     completed: { art: 'check', title: 'Henüz tamamlanmış görev yok', text: 'Tamamladığınız görevler burada toplanır.' },
     search: { art: 'search', title: 'Aradığınızı bulamadık', text: 'Farklı bir anahtar sözcük deneyin.' },
+    vault: {
+      art: 'key',
+      title: 'Henüz parola yok',
+      text: 'Aşağıdan bir kayıt ekleyin. Kayıtlar ana parolanızla şifrelenip yalnızca bu bilgisayarda saklanır.',
+    },
   };
   function emptyArt(kind) {
     const bg = '<circle cx="66" cy="66" r="58" style="fill:var(--accent);opacity:.13"/>';
@@ -663,12 +689,16 @@
       search: `<circle cx="60" cy="60" r="24" style="${card}"/><path d="M78 78l18 18" style="fill:none;${stroke};stroke-width:6"/>`,
       list: `<rect x="38" y="30" width="56" height="72" rx="6" style="${card}"/><path d="M50 50h32M50 64h32M50 78h20" style="fill:none;${stroke}"/>`,
       bulb: `<path d="M66 32c-14 0-25 11-25 25 0 9 5 15 10 20 3 3 4 6 4 10h22c0-4 1-7 4-10 5-5 10-11 10-20 0-14-11-25-25-25z" style="${card}"/><path d="M56 97h20M59 104h14" style="fill:none;${stroke}"/>`,
+      key: `<circle cx="48" cy="66" r="17" style="${card}"/><circle cx="48" cy="66" r="5" style="fill:none;${stroke}"/><path d="M65 66h36M92 66v11M82 66v8" style="fill:none;${stroke}"/>`,
+      lock: `<path d="M50 60V48a16 16 0 0 1 32 0v12" style="fill:none;${stroke}"/><rect x="38" y="58" width="56" height="42" rx="7" style="${card}"/><circle cx="66" cy="76" r="5" style="fill:var(--accent)"/><path d="M66 80v9" style="fill:none;${stroke}"/>`,
     };
     return `<svg viewBox="0 0 132 132" aria-hidden="true">${bg}${arts[kind] || arts.list}</svg>`;
   }
 
   function renderTasks() {
     const vt = S.view.type;
+    if (vt === 'vault') return renderVault();
+    delete $('#taskList').dataset.vmode;
     const prefs = viewPrefs();
     const tasks = S.tasks;
     let html = '';
@@ -711,7 +741,12 @@
   // =====================================================================
   function renderAddBar() {
     const vt = S.view.type;
-    $('#addWrap').classList.toggle('hidden', vt === 'completed' || vt === 'search');
+    const vault = vt === 'vault';
+    $('#addWrap').classList.toggle('hidden', vt === 'completed' || vt === 'search' || (vault && !S.vault.unlocked));
+    const addInput = $('#addInput');
+    addInput.placeholder = vault ? 'Parola ekle (ör. site veya uygulama adı)' : 'Görev ekle';
+    addInput.setAttribute('aria-label', vault ? 'Parola ekle' : 'Görev ekle');
+    $('.add-tool-group').classList.toggle('hidden', vault);
     const o = S.addOpts;
     const set = (k, label) => {
       const b = $(`.add-tool[data-add="${k}"]`);
@@ -730,6 +765,16 @@
     const title = input.value.trim().replace(/\s+/g, ' ');
     if (!title) return;
     const vt = S.view.type;
+    if (vt === 'vault') {
+      input.value = '';
+      renderAddBar();
+      const e = await call('vault_create', { entry: { title } });
+      await loadVault();
+      renderAll();
+      await selectVault(e.id);
+      $('#vf-username')?.focus();
+      return;
+    }
     const o = S.addOpts;
     const payload = {
       list_id: vt === 'list' ? S.view.listId : null,
@@ -759,6 +804,7 @@
     if (kind === 'detail') renderDetail(p);
     else if (kind === 'suggest') renderSuggest(p);
     else if (kind === 'settings') renderSettings(p);
+    else if (kind === 'vault') renderVaultDetail(p);
     else p.innerHTML = '';
     $('#btnSuggestions').classList.toggle('active', kind === 'suggest');
   }
@@ -925,6 +971,18 @@
     const mode = setting('theme_mode', 'system');
     const radio = (v, label) =>
       `<label class="st-radio"><input type="radio" name="theme_mode" value="${v}" ${mode === v ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+    const lockMin = vaultLockMinutes();
+    const lockOpts = [
+      [1, '1 dakika sonra'],
+      [5, '5 dakika sonra'],
+      [15, '15 dakika sonra'],
+      [30, '30 dakika sonra'],
+      [0, 'Hiçbir zaman'],
+    ]
+      .map(([v, label]) => `<option value="${v}" ${v === lockMin ? 'selected' : ''}>${esc(label)}</option>`)
+      .join('');
+    // Ayarlar zaten açıksa yeniden çizimde kaydırma konumu korunsun.
+    const scroll = $('.st-section', p) ? $('.p-scroll', p)?.scrollTop || 0 : 0;
     withFocusKept(p, () => {
       p.innerHTML = `
       <div class="p-head-row"><h2>Ayarlar</h2><button class="icon-btn" data-act="close" title="Kapat" aria-label="Kapat">${ic(G.close)}</button></div>
@@ -952,16 +1010,29 @@
         <div class="st-section"><h3>Bildirimler</h3><div class="p-card">
           ${sw('reminders', 'Anımsatıcı bildirimleri', true)}
         </div></div>
+        <div class="st-section"><h3>Parolalar</h3><div class="p-card">
+          ${sw('show_vault', 'Kenar çubuğunda göster', true)}
+          <div class="st-row"><label for="st-vault-lock">Otomatik kilitle</label>
+            <select class="st-select" id="st-vault-lock" data-setting-select="vault_lock_minutes">${lockOpts}</select></div>
+          ${S.vault.initialized ? '<div class="st-row"><span>Ana parola</span><button class="btn" data-act="vault-master">Değiştir</button></div>' : ''}
+        </div></div>
+        <div class="st-section"><h3>Yedekleme</h3><div class="p-card">
+          <div class="st-row"><span>Tüm verileri yedekle</span><button class="btn" data-act="backup-export">Yedek al</button></div>
+          <div class="st-row"><span>Yedekten geri yükle</span><button class="btn" data-act="backup-import">Geri yükle</button></div>
+          <div class="st-note"><b>${S.settings.last_backup ? `Son yedek: ${esc(fmtStamp(S.settings.last_backup))}` : 'Henüz yedek alınmadı.'}</b><br>
+            Yedek; listeleri, görevleri, ekleri, ayarları ve parolaları (şifreli olarak) içerir. Başka bir bilgisayarda geri yükleyerek kaldığınız yerden devam edebilirsiniz.</div>
+        </div></div>
         <div class="st-section"><h3>Veriler</h3><div class="p-card">
           <div class="st-row"><span>Yerel SQLite veritabanı</span><button class="btn" data-act="open-data">Klasörü aç</button></div>
           <div class="st-path">${esc(S.dataDir)}\\yapilacaklar.db</div>
         </div></div>
         <div class="st-section"><h3>Hakkında</h3><div class="p-card"><div class="st-about">
-          <b>Yapılacaklar 1.0.0</b><br>Rust, Tauri ve SQLite ile geliştirildi. Verileriniz yalnızca bu bilgisayarda saklanır.<br><br>
+          <b>Yapılacaklar 1.2.0</b><br>Rust, Tauri ve SQLite ile geliştirildi. Verileriniz yalnızca bu bilgisayarda saklanır.<br><br>
           <b>Klavye kısayolları</b><br>Ctrl+N: Yeni görev · Ctrl+L: Yeni liste · Ctrl+F: Ara<br>Ctrl+D: Tamamla · Ctrl+T: Günüm · Ctrl+I: Önemli<br>Delete: Görevi sil · Esc: Paneli kapat · Ctrl+P: Yazdır
         </div></div></div>
       </div>`;
     });
+    $('.p-scroll', p).scrollTop = scroll;
   }
 
   async function selectTask(id) {
@@ -971,10 +1042,16 @@
     markSelection();
     renderPanel();
   }
+  function clearVaultSel() {
+    S.vaultSel = null;
+    S.vaultShowPass = false;
+    markVaultSelection();
+  }
   function closePanel() {
     S.panel = null;
     S.selectedId = null;
     S.detail = null;
+    clearVaultSel();
     markSelection();
     renderPanel();
   }
@@ -982,6 +1059,7 @@
     if (S.panel === 'suggest') return closePanel();
     S.selectedId = null;
     S.detail = null;
+    clearVaultSel();
     await loadSuggest();
     S.panel = 'suggest';
     markSelection();
@@ -991,6 +1069,7 @@
     if (S.panel === 'settings') return closePanel();
     S.selectedId = null;
     S.detail = null;
+    clearVaultSel();
     S.panel = 'settings';
     markSelection();
     renderPanel();
@@ -1009,7 +1088,10 @@
     }
     S.selectedId = null;
     S.detail = null;
-    if (S.panel === 'detail' || (S.panel === 'suggest' && view.type !== 'myday')) S.panel = null;
+    S.vaultSel = null;
+    S.vaultShowPass = false;
+    S.vaultQuery = '';
+    if (S.panel === 'detail' || S.panel === 'vault' || (S.panel === 'suggest' && view.type !== 'myday')) S.panel = null;
     S.addOpts = {};
     if (view.type !== 'search') store.set('lastView', S.view);
     await loadTasks();
@@ -1660,6 +1742,14 @@
     const vt = S.view.type;
     const prefs = viewPrefs();
     const items = [];
+    if (vt === 'vault') {
+      if (S.vault.unlocked) {
+        items.push({ glyph: G.lock, label: 'Kasayı kilitle', onClick: () => lockVault() });
+        items.push({ glyph: G.edit, label: 'Ana parolayı değiştir', onClick: changeMasterDialog });
+      }
+      items.push({ el: themePickerEl() });
+      return openMenu(items, { anchor });
+    }
     if (l && !l.is_default) items.push({ glyph: G.edit, label: 'Listeyi yeniden adlandır', onClick: startTitleEdit });
     if (!['planned', 'all', 'completed'].includes(vt)) items.push({ glyph: G.sort, label: 'Sıralama ölçütü', submenu: sortItems });
     items.push({ el: themePickerEl() });
@@ -1729,14 +1819,551 @@
   }
 
   // =====================================================================
+  // Parola kasası
+  // Şifreleme Rust tarafındadır (`vault.rs`); arayüz yalnızca kasa açıkken
+  // çözülmüş kayıtları tutar ve kilitlenince bellekten siler.
+  // =====================================================================
+  const fold = (s) =>
+    String(s || '')
+      .replace(/[İIı]/g, 'i')
+      .toLocaleLowerCase('tr-TR');
+  const vaultLockMinutes = () => {
+    const n = parseInt(setting('vault_lock_minutes', '5'), 10);
+    return Number.isFinite(n) && n >= 0 ? n : 5;
+  };
+  const sortEntries = (arr) =>
+    arr.slice().sort((a, b) => a.title.localeCompare(b.title, 'tr', { sensitivity: 'base' }) || a.id - b.id);
+  const vaultEntry = (id) => S.vault.entries.find((e) => e.id === id) || null;
+  const errText = (err) => (typeof err === 'string' ? err : err?.message || String(err));
+
+  async function loadVaultStatus() {
+    const st = await call('vault_status');
+    S.vault.initialized = st.initialized;
+    S.vault.unlocked = st.unlocked;
+    if (!st.unlocked) S.vault.entries = [];
+  }
+  async function loadVault() {
+    await loadVaultStatus();
+    if (S.vault.unlocked) S.vault.entries = sortEntries(await call('vault_list'));
+    if (S.vaultSel != null && !vaultEntry(S.vaultSel)) {
+      S.vaultSel = null;
+      S.vaultShowPass = false;
+      if (S.panel === 'vault') S.panel = null;
+    }
+  }
+  function vaultSubtitle() {
+    if (!S.vault.initialized) return '';
+    if (!S.vault.unlocked) return 'Kilitli';
+    const n = S.vault.entries.length;
+    return n ? `${n} kayıt` : '';
+  }
+
+  const AV_COLORS = THEMES.filter((t) => t.color).map((t) => t.color);
+  function avatarHtml(e, cls = '') {
+    const first = Array.from(e.title.trim())[0] || '?';
+    let h = 0;
+    for (const c of e.title) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    return `<span class="v-avatar ${cls}" style="--av:${AV_COLORS[h % AV_COLORS.length]}" aria-hidden="true">${esc(
+      first.toLocaleUpperCase('tr-TR')
+    )}</span>`;
+  }
+  function hostOf(url) {
+    if (!url) return '';
+    try {
+      return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(url) ? url : `https://${url}`).hostname || url;
+    } catch {
+      return url;
+    }
+  }
+
+  function vaultLockHtml(mode) {
+    const setup = mode === 'setup';
+    const pw = (name, ph, ac) =>
+      `<input class="st-input" type="password" name="${name}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" autocomplete="${ac}" spellcheck="false">`;
+    return `<div class="empty v-lock"><div class="empty-card">
+      ${emptyArt('lock')}
+      <div class="empty-title">${setup ? 'Parola kasası oluşturun' : 'Parolalar kilitli'}</div>
+      <div class="empty-text">${
+        setup
+          ? 'Parolalarınız bir ana parolayla şifrelenip yalnızca bu bilgisayarda saklanır. Ana parolayı unutursanız kayıtlar kurtarılamaz.'
+          : 'Devam etmek için ana parolanızı girin.'
+      }</div>
+      <form class="v-form" data-vform="${mode}" autocomplete="off" novalidate>
+        ${setup ? pw('master', 'Ana parola (en az 8 karakter)', 'new-password') + pw('confirm', 'Ana parolayı yinele', 'new-password') : pw('master', 'Ana parola', 'current-password')}
+        <div class="v-err" role="alert"></div>
+        <button class="btn primary" type="submit">${setup ? 'Kasayı oluştur' : 'Kilidi aç'}</button>
+        ${setup ? '' : '<button class="v-link" type="button" data-vact="forgot">Ana parolamı unuttum</button>'}
+      </form>
+    </div></div>`;
+  }
+
+  function vaultRowHtml(e) {
+    const meta = [e.username ? `<span>${esc(e.username)}</span>` : '<span class="v-muted">Kullanıcı adı yok</span>'];
+    if (e.url) meta.push(`<span>${esc(hostOf(e.url))}</span>`);
+    return `<div class="v-row${e.id === S.vaultSel ? ' selected' : ''}" data-vid="${e.id}" tabindex="0" role="button">
+      ${avatarHtml(e)}
+      <div class="task-body">
+        <div class="task-title">${esc(e.title)}</div>
+        <div class="task-meta">${meta.join('<span class="dot">•</span>')}</div>
+      </div>
+      <button class="icon-btn" data-vact="copy-user" title="Kullanıcı adını kopyala" aria-label="Kullanıcı adını kopyala">${ic(G.contact)}</button>
+      <button class="icon-btn" data-vact="copy-pass" title="Parolayı kopyala" aria-label="Parolayı kopyala">${ic(G.key)}</button>
+    </div>`;
+  }
+
+  function renderVault() {
+    const list = $('#taskList');
+    const empty = $('#emptyState');
+    const v = S.vault;
+    const mode = !v.initialized ? 'setup' : v.unlocked ? 'open' : 'locked';
+    if (mode !== 'open') {
+      empty.classList.add('hidden');
+      empty.innerHTML = '';
+      // Yeniden çizim, yazılmakta olan ana parolayı silmesin.
+      if (list.dataset.vmode === mode) return;
+      list.dataset.vmode = mode;
+      list.innerHTML = vaultLockHtml(mode);
+      $('input', list)?.focus();
+      return;
+    }
+    list.dataset.vmode = mode;
+    const q = fold(S.vaultQuery.trim());
+    const shown = q
+      ? v.entries.filter((e) => fold(e.title).includes(q) || fold(e.username).includes(q) || fold(e.url).includes(q))
+      : v.entries;
+    withFocusKept(list, () => {
+      list.innerHTML = v.entries.length
+        ? `<div class="v-search">${ic(G.search)}<input class="v-filter" data-fk="vfilter" value="${esc(S.vaultQuery)}" placeholder="Parolalarda ara" aria-label="Parolalarda ara" autocomplete="off" spellcheck="false"></div>
+           ${shown.map(vaultRowHtml).join('') || '<div class="v-none">Eşleşen kayıt yok.</div>'}`
+        : '';
+    });
+    const e = !v.entries.length && EMPTY.vault;
+    empty.classList.toggle('hidden', !e);
+    empty.innerHTML = e
+      ? `<div class="empty-card">${emptyArt(e.art)}<div class="empty-title">${esc(e.title)}</div><div class="empty-text">${esc(e.text)}</div></div>`
+      : '';
+  }
+
+  function markVaultSelection() {
+    $$('#taskList .v-row').forEach((r) => r.classList.toggle('selected', +r.dataset.vid === S.vaultSel));
+  }
+  function selectVault(id) {
+    if (S.vaultSel !== id) S.vaultShowPass = false;
+    S.vaultSel = id;
+    S.selectedId = null;
+    S.detail = null;
+    S.panel = 'vault';
+    markVaultSelection();
+    renderPanel();
+  }
+
+  const vBtn = (act, glyph, title, extra = '') =>
+    `<button class="icon-btn" data-act="${act}" ${extra} title="${esc(title)}" aria-label="${esc(title)}">${ic(glyph)}</button>`;
+  function vField(name, label, glyph, value, buttons, { type = 'text', cls = '', max = 255 } = {}) {
+    return `<div class="v-field">
+      <label class="v-label" for="vf-${name}">${ic(glyph)}<span>${esc(label)}</span></label>
+      <div class="v-input-row">
+        <input id="vf-${name}" class="v-input ${cls}" data-fk="vf-${name}" data-vf="${name}" type="${type}" value="${esc(value)}" maxlength="${max}" autocomplete="off" spellcheck="false">
+        ${buttons}
+      </div>
+    </div>`;
+  }
+
+  function renderVaultDetail(p) {
+    const e = vaultEntry(S.vaultSel);
+    if (!e) {
+      p.innerHTML = '';
+      return;
+    }
+    const show = S.vaultShowPass;
+    const scroll = $('.p-scroll', p)?.scrollTop || 0;
+    withFocusKept(p, () => {
+      p.innerHTML = `
+        <div class="p-scroll">
+          <div class="p-card">
+            <div class="d-title-row v-title-row">
+              ${avatarHtml(e, 'big')}
+              <textarea class="d-title" data-fk="vf-title" data-vf="title" rows="1" maxlength="255" spellcheck="false" aria-label="Ad">${esc(e.title)}</textarea>
+            </div>
+          </div>
+          <div class="p-card">
+            ${vField('username', 'Kullanıcı adı veya e-posta', G.contact, e.username, vBtn('v-copy', G.copy, 'Kullanıcı adını kopyala', 'data-field="username"'))}
+            ${vField(
+              'password',
+              'Parola',
+              G.key,
+              e.password,
+              vBtn('v-toggle', show ? G.hide : G.view, show ? 'Parolayı gizle' : 'Parolayı göster') +
+                vBtn('v-gen', G.shuffle, 'Güçlü parola oluştur') +
+                vBtn('v-copy', G.copy, 'Parolayı kopyala', 'data-field="password"'),
+              { type: show ? 'text' : 'password', cls: 'mono', max: 1024 }
+            )}
+            ${vField('url', 'Web sitesi', G.globe, e.url, vBtn('v-copy', G.copy, 'Adresi kopyala', 'data-field="url"'), { max: 2048 })}
+          </div>
+          <div class="p-card d-note">
+            <textarea class="note-input" data-fk="vf-note" data-vf="note" placeholder="Not ekle" maxlength="20000" aria-label="Not">${esc(e.note)}</textarea>
+          </div>
+        </div>
+        <div class="p-footer">
+          ${vBtn('close', G.paneClose, 'Ayrıntı görünümünü gizle')}
+          <span>Güncelleştirme: ${esc(relStamp(e.updated_at))}</span>
+          <button class="icon-btn danger" data-act="v-delete" title="Kaydı sil" aria-label="Kaydı sil">${ic(G.del)}</button>
+        </div>`;
+    });
+    $('.p-scroll', p).scrollTop = scroll;
+    autosize($('.d-title', p));
+  }
+
+  /** Değişiklik önce yerel kayda uygulanır; böylece art arda kaydedilen alanlar birbirini ezmez. */
+  async function saveVaultEntry(id, patch, { redraw = true } = {}) {
+    const e = vaultEntry(id);
+    if (!e) return;
+    Object.assign(e, patch);
+    const { title, username, password, url, note } = e;
+    try {
+      Object.assign(e, await call('vault_update', { id, entry: { title, username, password, url, note } }));
+    } catch {
+      await loadVault();
+    }
+    S.vault.entries = sortEntries(S.vault.entries);
+    renderVault();
+    renderHeader();
+    if (redraw && S.panel === 'vault') renderPanel();
+  }
+  const autosaveVaultNote = debounce((id, value) => {
+    const e = vaultEntry(id);
+    if (e && e.note !== value) saveVaultEntry(id, { note: value }, { redraw: false });
+  }, 1200);
+
+  async function deleteVaultEntry(id) {
+    const e = vaultEntry(id);
+    if (!e) return;
+    const ok = await confirmDialog({
+      title: `"${e.title}" kalıcı olarak silinecek.`,
+      message: 'Bu kayıttaki parola ve diğer bilgiler geri alınamaz.',
+      ok: 'Kaydı sil',
+    });
+    if (!ok) return;
+    await call('vault_delete', { id });
+    if (S.vaultSel === id) {
+      S.vaultSel = null;
+      S.vaultShowPass = false;
+      if (S.panel === 'vault') S.panel = null;
+    }
+    await loadVault();
+    renderAll();
+  }
+
+  // Otomatik kilit: son kullanıcı etkinliğinden belirlenen süre sonra.
+  let vaultTimer = null;
+  let vaultActive = 0;
+  function armVaultLock() {
+    clearTimeout(vaultTimer);
+    vaultTimer = null;
+    vaultActive = Date.now();
+    const min = vaultLockMinutes();
+    if (S.vault.unlocked && min > 0) vaultTimer = setTimeout(() => lockVault(), min * 60000);
+  }
+  // Pencere arka plandayken zamanlayıcı gecikebilir; geri dönüldüğünde süreyi ayrıca denetle.
+  const vaultIdle = () => {
+    const min = vaultLockMinutes();
+    return S.vault.unlocked && min > 0 && Date.now() - vaultActive >= min * 60000;
+  };
+  function onVaultActivity() {
+    if (!S.vault.unlocked) return;
+    if (vaultIdle()) return lockVault();
+    if (Date.now() - vaultActive > 2000) armVaultLock();
+  }
+
+  async function lockVault() {
+    clearTimeout(vaultTimer);
+    vaultTimer = null;
+    // Çözülmüş kayıtları hemen bellekten ve ekrandan kaldır.
+    S.vault.unlocked = false;
+    S.vault.entries = [];
+    S.vaultSel = null;
+    S.vaultShowPass = false;
+    S.vaultQuery = '';
+    if (S.panel === 'vault') S.panel = null;
+    if (S.view.type === 'vault') renderAll();
+    try {
+      await call('vault_lock');
+    } catch {}
+  }
+
+  async function onVaultSubmit(form) {
+    const f = form.elements;
+    const err = $('.v-err', form);
+    const btn = $('button[type=submit]', form);
+    const setup = form.dataset.vform === 'setup';
+    const master = f.master.value;
+    const fail = (msg, field = 'master') => {
+      err.textContent = msg;
+      f[field].focus();
+      f[field].select();
+    };
+    if (!master) return fail('Ana parolayı girin.');
+    if (setup) {
+      if ([...master].length < 8) return fail('Ana parola en az 8 karakter olmalı.');
+      if (master !== f.confirm.value) return fail('Parolalar eşleşmiyor.', 'confirm');
+    }
+    err.textContent = '';
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = setup ? 'Oluşturuluyor…' : 'Açılıyor…';
+    try {
+      await invoke(setup ? 'vault_setup' : 'vault_unlock', { master });
+    } catch (x) {
+      btn.disabled = false;
+      btn.textContent = label;
+      return fail(errText(x));
+    }
+    await loadVault();
+    armVaultLock();
+    renderAll();
+    if (setup) toast({ title: 'Parola kasası oluşturuldu', text: 'Ana parolanızı unutmayın; kurtarılamaz.', glyph: G.key });
+  }
+
+  async function resetVault() {
+    const ok = await confirmDialog({
+      title: 'Parola kasası sıfırlansın mı?',
+      message:
+        'Ana parola olmadan kayıtlar açılamaz. Sıfırlarsanız kasadaki tüm kayıtlar kalıcı olarak silinir ve yeni bir ana parola belirlersiniz.',
+      ok: 'Kasayı sıfırla',
+    });
+    if (!ok) return;
+    await call('vault_reset');
+    await loadVault();
+    renderAll();
+  }
+
+  function changeMasterDialog() {
+    closeMenus();
+    const layer = $('#modalLayer');
+    const pw = (name, label, ac) =>
+      `<label class="v-mlabel">${esc(label)}<input class="st-input" type="password" name="${name}" autocomplete="${ac}" spellcheck="false"></label>`;
+    layer.innerHTML = `<div class="modal-backdrop"><form class="modal" role="dialog" aria-modal="true" aria-label="Ana parolayı değiştir" autocomplete="off" novalidate>
+        <h2>Ana parolayı değiştir</h2>
+        <p>Kayıtlarınız yeni ana parolayla korunur. Yeni parolayı unutursanız kayıtlar kurtarılamaz.</p>
+        ${pw('old', 'Mevcut ana parola', 'current-password')}
+        ${pw('next', 'Yeni ana parola (en az 8 karakter)', 'new-password')}
+        ${pw('confirm', 'Yeni ana parolayı yinele', 'new-password')}
+        <div class="v-err" role="alert"></div>
+        <div class="modal-actions"><button class="btn" type="button" data-r="0">İptal</button><button class="btn primary" type="submit">Değiştir</button></div>
+      </form></div>`;
+    const form = $('form', layer);
+    const err = $('.v-err', form);
+    const close = () => {
+      layer.innerHTML = '';
+      document.removeEventListener('keydown', onKey, true);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    layer.onclick = (e) => {
+      if (e.target.closest('[data-r="0"]') || e.target.classList.contains('modal-backdrop')) close();
+    };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = form.elements;
+      const fail = (msg, field) => {
+        err.textContent = msg;
+        f[field].focus();
+        f[field].select();
+      };
+      if (!f.old.value) return fail('Mevcut ana parolayı girin.', 'old');
+      if ([...f.next.value].length < 8) return fail('Yeni ana parola en az 8 karakter olmalı.', 'next');
+      if (f.next.value !== f.confirm.value) return fail('Yeni parolalar eşleşmiyor.', 'confirm');
+      const btn = $('button[type=submit]', form);
+      btn.disabled = true;
+      try {
+        await invoke('vault_change_master', { old_master: f.old.value, new_master: f.next.value });
+      } catch (x) {
+        btn.disabled = false;
+        return fail(errText(x), 'old');
+      }
+      close();
+      toast({ title: 'Ana parola değiştirildi', glyph: G.key, timeout: 3000 });
+    });
+    $('input', form).focus();
+  }
+
+  async function copyText(text, what) {
+    if (!text) return toast({ title: `${what} boş`, timeout: 2500 });
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    toast({ title: `${what} panoya kopyalandı`, glyph: G.copy, timeout: 2500 });
+  }
+
+  /** Karışması kolay karakterler (I, l, O, 0, 1) olmadan, her türden en az bir karakter içeren parola. */
+  function genPassword(len = 20) {
+    const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%^&*-_=+?'];
+    const all = sets.join('');
+    const buf = new Uint32Array(1);
+    // Ret örneklemesi: mod alırken bazı karakterler daha sık çıkmasın.
+    const rnd = (n) => {
+      const lim = Math.floor(0x100000000 / n) * n;
+      do crypto.getRandomValues(buf);
+      while (buf[0] >= lim);
+      return buf[0] % n;
+    };
+    for (;;) {
+      let out = '';
+      for (let i = 0; i < len; i++) out += all[rnd(all.length)];
+      if (sets.every((s) => [...out].some((c) => s.includes(c)))) return out;
+    }
+  }
+
+  function vaultRowMenu(id, x, y) {
+    const e = vaultEntry(id);
+    if (!e) return;
+    openMenu(
+      [
+        { glyph: G.contact, label: 'Kullanıcı adını kopyala', onClick: () => copyText(e.username, 'Kullanıcı adı') },
+        { glyph: G.key, label: 'Parolayı kopyala', onClick: () => copyText(e.password, 'Parola') },
+        e.url && { glyph: G.globe, label: 'Adresi kopyala', onClick: () => copyText(e.url, 'Adres') },
+        { sep: true },
+        { glyph: G.del, label: 'Kaydı sil', danger: true, onClick: () => deleteVaultEntry(id) },
+      ],
+      { x, y }
+    );
+  }
+
+  function onVaultListClick(e) {
+    const act = e.target.closest('[data-vact]')?.dataset.vact;
+    if (act === 'forgot') return resetVault();
+    const row = e.target.closest('.v-row');
+    const ent = row && vaultEntry(+row.dataset.vid);
+    if (!ent) return;
+    if (act === 'copy-user') return copyText(ent.username, 'Kullanıcı adı');
+    if (act === 'copy-pass') return copyText(ent.password, 'Parola');
+    selectVault(ent.id);
+  }
+
+  async function onVaultPanelClick(act, el) {
+    const e = vaultEntry(S.vaultSel);
+    if (!e || !act) return;
+    const p = $('#panel');
+    switch (act) {
+      case 'v-copy': {
+        const f = el.dataset.field;
+        const val = $(`#vf-${f}`, p)?.value ?? e[f];
+        return copyText(val, { username: 'Kullanıcı adı', password: 'Parola', url: 'Adres' }[f]);
+      }
+      case 'v-toggle':
+        S.vaultShowPass = !S.vaultShowPass;
+        return renderPanel();
+      case 'v-gen': {
+        if ($('#vf-password', p)?.value ?? e.password) {
+          const ok = await confirmDialog({
+            title: 'Parola değiştirilsin mi?',
+            message: 'Mevcut parolanın yerine rastgele oluşturulmuş yeni bir parola yazılacak. Sitedeki parolanızı da değiştirmeyi unutmayın.',
+            ok: 'Değiştir',
+            danger: false,
+          });
+          if (!ok) return;
+        }
+        S.vaultShowPass = true;
+        return saveVaultEntry(e.id, { password: genPassword() });
+      }
+      case 'v-delete':
+        return deleteVaultEntry(e.id);
+    }
+  }
+
+  // =====================================================================
+  // Yedekleme
+  // =====================================================================
+  // `YYYY-MM-DDTHH:MM[:SS]` → "19 Aralık 2026, 14:30"
+  const fmtStamp = (s) => `${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}, ${s.slice(11, 16)}`;
+
+  let backupBusy = false;
+  async function withBackupBusy(fn) {
+    if (backupBusy) return;
+    backupBusy = true;
+    $$('[data-act^="backup-"]').forEach((b) => (b.disabled = true));
+    try {
+      await fn();
+    } catch {
+      // Hata `call()` tarafından gösterildi.
+    } finally {
+      backupBusy = false;
+      $$('[data-act^="backup-"]').forEach((b) => (b.disabled = false));
+    }
+  }
+
+  // Kaydetme iletişim kutusu Rust tarafında açılır; vazgeçilirse sonuç `null`dır.
+  const exportBackup = () =>
+    withBackupBusy(async () => {
+      const info = await call('backup_export');
+      if (!info) return;
+      await refreshState();
+      if (S.panel === 'settings') renderPanel();
+      toast({ title: 'Yedek kaydedildi', text: info.path, glyph: G.check });
+    });
+
+  function backupSummaryHtml(info) {
+    const parts = [`${info.lists} liste`, `${info.tasks} görev`];
+    if (info.attachments) parts.push(`${info.attachments} ek`);
+    if (info.vault_entries) parts.push(`${info.vault_entries} parola`);
+    return `<b>${esc(info.file_name)}</b><br>
+      ${info.saved_at ? `Yedek tarihi: ${esc(fmtStamp(info.saved_at))}<br>` : ''}
+      İçerik: ${esc(parts.join(', '))}<br><br>
+      Bu bilgisayardaki tüm listeler, görevler, ekler, ayarlar ve parolalar yedektekilerle değiştirilecek.
+      Mevcut verilerinizin bir kopyası önce veri klasörüne kaydedilir.
+      ${info.vault ? '<br><br>Parolalara erişmek için yedeği aldığınızda kullandığınız ana parola gerekir.' : ''}`;
+  }
+
+  // Seçilen yedek önce doğrulanıp hazırlanır (mevcut veriye dokunulmaz), onaydan sonra geri yüklenir.
+  const importBackup = () =>
+    withBackupBusy(async () => {
+      const info = await call('backup_import_prepare');
+      if (!info) return;
+      const ok = await confirmDialog({ title: 'Yedek geri yüklensin mi?', html: backupSummaryHtml(info), ok: 'Geri yükle' });
+      if (!ok) {
+        await invoke('backup_import_finish', { apply: false }).catch(() => {});
+        return;
+      }
+      await call('backup_import_finish', { apply: true });
+      // Arka uç kasayı kilitledi; çözülmüş kayıtlar da bellekten silinsin.
+      await lockVault();
+      await Promise.all([refreshState(), loadVaultStatus()]);
+      await navigate({ type: 'myday' });
+      toast({
+        title: 'Yedek geri yüklendi',
+        text: 'Önceki verilerinizin bir kopyası veri klasöründeki "yedekler" klasörüne kaydedildi.',
+        glyph: G.check,
+        actions: [{ label: 'Klasörü aç', onClick: () => call('open_backup_folder').catch(() => {}) }],
+        timeout: 10000,
+      });
+    });
+
+  // =====================================================================
   // İletişim kutusu, bildirim balonu, ses
   // =====================================================================
-  function confirmDialog({ title, message = '', ok = 'Sil', cancel = 'İptal', danger = true }) {
+  // `html` verilirse `message` yerine kaçışlanmadan kullanılır; içeriği çağıran kaçışlamalıdır.
+  function confirmDialog({ title, message = '', html = '', ok = 'Sil', cancel = 'İptal', danger = true }) {
     return new Promise((resolve) => {
       closeMenus();
       const layer = $('#modalLayer');
+      const body = html || (message ? esc(message) : '');
       layer.innerHTML = `<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true">
-          <h2>${esc(title)}</h2>${message ? `<p>${esc(message)}</p>` : ''}
+          <h2>${esc(title)}</h2>${body ? `<p>${body}</p>` : ''}
           <div class="modal-actions"><button class="btn" data-r="0">${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-r="1">${esc(ok)}</button></div>
         </div></div>`;
       const done = (v) => {
@@ -1862,6 +2489,7 @@
       const it = e.target.closest('.nav-item');
       if (!it) return;
       if (it.dataset.smart) navigate({ type: it.dataset.smart });
+      else if (it.dataset.vault) navigate({ type: 'vault' });
       else navigate({ type: 'list', listId: +it.dataset.list });
     });
     nav.addEventListener('contextmenu', (e) => {
@@ -1896,7 +2524,9 @@
       S.view = { type: 'search', listId: null };
       S.selectedId = null;
       S.detail = null;
-      if (S.panel === 'detail' || S.panel === 'suggest') S.panel = null;
+      S.vaultSel = null;
+      S.vaultShowPass = false;
+      if (S.panel === 'detail' || S.panel === 'suggest' || S.panel === 'vault') S.panel = null;
       await loadTasks();
       renderAll();
     }, 180);
@@ -1931,6 +2561,7 @@
       openMenu([{ header: 'Sıralama ölçütü' }, ...sortItems()], { anchor: e.currentTarget, align: 'right' })
     );
     $('#btnSuggestions').addEventListener('click', toggleSuggest);
+    $('#btnLock').addEventListener('click', () => lockVault());
     $('#sortChip').addEventListener('click', (e) => {
       const b = e.target.closest('[data-chip]');
       if (!b) return;
@@ -1941,6 +2572,7 @@
     // Görev listesi
     const list = $('#taskList');
     list.addEventListener('click', (e) => {
+      if (S.view.type === 'vault') return onVaultListClick(e);
       const sh = e.target.closest('.section-head');
       if (sh) {
         const sec = sh.parentElement;
@@ -1962,10 +2594,40 @@
       selectTask(id);
     });
     list.addEventListener('contextmenu', (e) => {
+      const vrow = e.target.closest('.v-row');
+      if (vrow) {
+        e.preventDefault();
+        return vaultRowMenu(+vrow.dataset.vid, e.clientX, e.clientY);
+      }
       const row = e.target.closest('.task');
       if (!row) return;
       e.preventDefault();
       taskMenu(+row.dataset.id, e.clientX, e.clientY);
+    });
+    // Parola kasası: kilit formu ve kayıt süzgeci
+    list.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const form = e.target.closest('.v-form');
+      if (form) onVaultSubmit(form);
+    });
+    list.addEventListener('input', (e) => {
+      if (!e.target.classList.contains('v-filter')) return;
+      S.vaultQuery = e.target.value;
+      renderVault();
+    });
+    list.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (t.classList.contains('v-filter') && e.key === 'Escape' && t.value) {
+        e.stopPropagation();
+        t.value = '';
+        S.vaultQuery = '';
+        renderVault();
+        return;
+      }
+      if (t.classList.contains('v-row') && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        selectVault(+t.dataset.vid);
+      }
     });
     list.addEventListener('keydown', (e) => {
       const row = e.target.closest('.task');
@@ -2050,6 +2712,14 @@
     document.addEventListener('keydown', onGlobalKey);
     bindDragDrop();
 
+    // Parola kasasının otomatik kilidi için kullanıcı etkinliği
+    for (const ev of ['pointerdown', 'keydown', 'wheel']) {
+      document.addEventListener(ev, onVaultActivity, { capture: true, passive: true });
+    }
+    const idleCheck = () => vaultIdle() && lockVault();
+    window.addEventListener('focus', idleCheck);
+    document.addEventListener('visibilitychange', idleCheck);
+
     darkQuery.addEventListener('change', applyMode);
     const dayCheck = () => {
       if (S.today && ymd(new Date()) !== S.today) refresh();
@@ -2065,8 +2735,12 @@
 
     if (S.panel === 'settings') {
       if (act === 'open-data') call('open_data_folder');
+      if (act === 'vault-master') changeMasterDialog();
+      if (act === 'backup-export') exportBackup();
+      if (act === 'backup-import') importBackup();
       return;
     }
+    if (S.panel === 'vault') return onVaultPanelClick(act, actEl);
     if (S.panel === 'suggest') {
       if (act === 'sg-add') {
         const id = +actEl.closest('.sg-item').dataset.id;
@@ -2124,6 +2798,19 @@
 
   function onPanelKey(e) {
     const t = e.target;
+    if (S.panel === 'vault' && t.dataset.vf) {
+      const note = t.dataset.vf === 'note';
+      if (e.key === 'Enter' && !note) {
+        e.preventDefault();
+        t.blur();
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        const ent = vaultEntry(S.vaultSel);
+        if (ent && !note) t.value = ent[t.dataset.vf];
+        t.blur();
+      }
+      return;
+    }
     if (t.classList.contains('d-title')) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -2171,6 +2858,21 @@
       }
       return;
     }
+    if (S.panel === 'vault') {
+      const f = t.dataset.vf;
+      const ent = vaultEntry(S.vaultSel);
+      if (!f || !ent) return;
+      let v = t.value;
+      if (f === 'title') {
+        v = v.trim().replace(/\s+/g, ' ');
+        if (!v) {
+          t.value = ent.title;
+          return;
+        }
+      }
+      if (v !== ent[f]) await saveVaultEntry(ent.id, { [f]: v });
+      return;
+    }
     const d = S.detail;
     if (!d || S.panel !== 'detail') return;
     if (t.classList.contains('d-title')) {
@@ -2196,6 +2898,7 @@
 
   function onPanelInput(e) {
     const t = e.target;
+    if (S.panel === 'vault' && t.dataset.vf === 'note') return autosaveVaultNote(S.vaultSel, t.value);
     if (t.classList.contains('d-title')) autosize(t);
     else if (t.classList.contains('note-input') && S.detail) autosaveNote(S.detail.id, t.value);
   }
@@ -2204,7 +2907,15 @@
     const t = e.target;
     if (t.dataset.setting) {
       await setSetting(t.dataset.setting, t.checked ? '1' : '0');
+      // Parolalar gizlenince kasa da kilitlenir.
+      if (t.dataset.setting === 'show_vault' && !t.checked) {
+        if (S.vault.unlocked) await lockVault();
+        if (S.view.type === 'vault') await navigate({ type: 'myday' });
+      }
       await refresh();
+    } else if (t.dataset.settingSelect) {
+      await setSetting(t.dataset.settingSelect, t.value);
+      if (t.dataset.settingSelect === 'vault_lock_minutes') armVaultLock();
     } else if (t.name === 'theme_mode') {
       await setSetting('theme_mode', t.value);
       applyMode();
@@ -2244,6 +2955,8 @@
       }
       if (k === 'f') {
         e.preventDefault();
+        const vf = S.view.type === 'vault' && $('#taskList .v-filter');
+        if (vf) return vf.focus();
         if (!$('#app').classList.contains('sidebar-collapsed')) $('#searchInput').focus();
         else {
           setSidebar(true);
@@ -2276,6 +2989,7 @@
       }
     }
     if (typing) return;
+    if (e.key === 'Delete' && S.view.type === 'vault' && S.vaultSel) return deleteVaultEntry(S.vaultSel);
     if (e.key === 'Delete' && S.selectedId) return deleteTask(S.selectedId);
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.ctrlKey) {
       const ids = visibleTaskIds();
@@ -2303,6 +3017,7 @@
     };
     if (drag.kind === 'task') {
       const nav = el.closest('.nav-item');
+      if (nav?.dataset.vault) return null;
       if (nav) {
         const smart = nav.dataset.smart;
         if (smart && !['myday', 'important', 'planned'].includes(smart)) return null;
@@ -2442,11 +3157,14 @@
     }
     bindAll();
     fitSidebar();
-    await refreshState();
+    await Promise.all([refreshState(), loadVaultStatus()]);
     const last = store.get('lastView', null);
-    if (last && last.type && (last.type !== 'list' || S.lists.some((l) => l.id === last.listId))) {
-      S.view = { type: last.type, listId: last.listId ?? null };
-    }
+    const lastOk =
+      last &&
+      last.type &&
+      (last.type !== 'list' || S.lists.some((l) => l.id === last.listId)) &&
+      (last.type !== 'vault' || flag('show_vault', true));
+    if (lastOk) S.view = { type: last.type, listId: last.listId ?? null };
     await loadTasks();
     renderAll();
     updateSearchBtn();

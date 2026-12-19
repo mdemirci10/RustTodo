@@ -1,6 +1,6 @@
 [package]
 name = "yapilacaklar"
-version = "1.0.0"
+version = "1.2.0"
 description = "Yapılacaklar - yerel SQLite veritabanı kullanan görev yöneticisi"
 authors = ["Yapılacaklar"]
 edition = "2021"
@@ -14,12 +14,24 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 base64 = "0.22"
 open = "5"
+# Parola kasası: anahtar türetme ve şifreleme
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+zeroize = "1"
+
+# Argon2 hata ayıklama derlemesinde de hızlı çalışsın (kasa kilidi saniyeler sürmesin).
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 codegen-units = 1
