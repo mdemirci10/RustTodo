@@ -4,10 +4,10 @@
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white)](https://tauri.app/)
 [![SQLite](https://img.shields.io/badge/SQLite-yerel-003b57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4?logo=windows&logoColor=white)](#windows)
-[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white)](#macos-apple-silicon)
+[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon%20%7C%20Intel-000000?logo=apple&logoColor=white)](#macos)
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-green)](LICENSE)
 
-Rust (Tauri 2) ile yazılmış, Microsoft To Do düzenini örnek alan Türkçe bir masaüstü görev yöneticisi. Windows ve macOS'ta (Apple Silicon) çalışır. Tüm veriler bilgisayarınızdaki yerel bir **SQLite** veritabanında saklanır; internet bağlantısı veya hesap gerekmez.
+Rust (Tauri 2) ile yazılmış, Microsoft To Do düzenini örnek alan Türkçe bir masaüstü görev yöneticisi. Windows ve macOS'ta (Apple Silicon ve Intel) çalışır. Tüm veriler bilgisayarınızdaki yerel bir **SQLite** veritabanında saklanır; internet bağlantısı veya hesap gerekmez.
 
 ![Listeler arasında gezinme](docs/gifs/01-listeler.gif)
 
@@ -139,11 +139,16 @@ flowchart LR
 
 > **Not:** Kurulum dosyası kod imzalı olmadığı için Windows SmartScreen ilk çalıştırmada uyarı gösterebilir. *Ek bilgi → Yine de çalıştır* ile devam edebilirsiniz.
 
-### macOS (Apple Silicon)
+### macOS
 
-[Sürümler (Releases)](https://github.com/mdemirci10/RustTodo/releases/latest) sayfasından `Yapilacaklar_<sürüm>_aarch64.dmg` dosyasını indirip açın ve **Yapılacaklar** simgesini **Applications** (Uygulamalar) klasörüne sürükleyin.
+[Sürümler (Releases)](https://github.com/mdemirci10/RustTodo/releases/latest) sayfasından Mac'inize uygun DMG dosyasını indirip açın ve **Yapılacaklar** simgesini **Applications** (Uygulamalar) klasörüne sürükleyin:
 
-- Gereksinim: Apple Silicon (M1 ve sonrası) işlemcili bir Mac, macOS 11 Big Sur veya sonrası. Intel Mac'ler için paketin `--universal` seçeneğiyle derlenmesi gerekir (aşağıya bakın).
+| Mac | Dosya |
+|---|---|
+| Apple Silicon (M serisi işlemcili Mac'ler ve MacBook Neo) | `Yapilacaklar_<sürüm>_aarch64.dmg` |
+| Intel işlemcili Mac'ler | `Yapilacaklar_<sürüm>_universal.dmg` (her iki türde de çalışır, ama iki kat büyüktür) |
+
+- Gereksinim: macOS 11 Big Sur veya sonrası.
 - İlk açılış: Uygulama Apple tarafından onaylanmadığı (notarize edilmediği) için macOS ilk açılışta *"Yapılacaklar" açılamadı* uyarısı gösterir. Uyarıyı kapatın, *Sistem Ayarları → Gizlilik ve Güvenlik* bölümünün altındaki **Yine de Aç** düğmesine tıklayın ve onaylayın. Bu yalnızca bir kez gerekir. İsterseniz Terminal'de şu komutla da açılabilir hâle getirebilirsiniz:
 
   ```bash
@@ -217,7 +222,7 @@ Proje kökünde:
 dev/build-macos.sh
 ```
 
-Betik gerekli araçları denetler, Apple Silicon için derler ve DMG'yi `kurulum/Yapilacaklar_<sürüm>_aarch64.dmg` olarak kopyalar. Hem Apple Silicon hem Intel Mac'te çalışan tek bir paket için:
+Betik gerekli araçları denetler, Apple Silicon için derler ve DMG'yi `kurulum/Yapilacaklar_<sürüm>_aarch64.dmg` olarak kopyalar. Hem Apple Silicon hem Intel Mac'te çalışan tek bir paket (`Yapilacaklar_<sürüm>_universal.dmg`) için:
 
 ```bash
 dev/build-macos.sh --universal

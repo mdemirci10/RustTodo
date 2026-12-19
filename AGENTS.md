@@ -2,7 +2,7 @@
 
 Bu dosya, bu depoda çalışan yapay zekâ kodlama ajanlarına yol gösterir. Kullanıcıya yönelik açıklamalar (özellikler, kurulum, teknolojiler) [README.md](README.md)'dedir.
 
-Yapılacaklar; Rust + Tauri 2 ile yazılmış, verileri yerel SQLite'ta tutan bir masaüstü görev yöneticisidir. Windows (NSIS) ve macOS (Apple Silicon, DMG) için paketlenir. Arayüz `ui/` altında derleme adımı olmayan düz HTML/CSS/JS'dir. **Arayüz metinleri, hata mesajları ve kod yorumları Türkçedir**; yenileri de Türkçe yazılmalıdır.
+Yapılacaklar; Rust + Tauri 2 ile yazılmış, verileri yerel SQLite'ta tutan bir masaüstü görev yöneticisidir. Windows (NSIS) ve macOS (DMG; Apple Silicon için `aarch64`, Intel dahil `universal`) için paketlenir. Arayüz `ui/` altında derleme adımı olmayan düz HTML/CSS/JS'dir. **Arayüz metinleri, hata mesajları ve kod yorumları Türkçedir**; yenileri de Türkçe yazılmalıdır.
 
 ## Komutlar
 
@@ -97,5 +97,5 @@ Sunucu varsayılan sırayı döndürür (`position`; Planlanan'da tarih, Tamamla
 
 - Uygulama kimliği `tr.yerel.yapilacaklar`'dır ve veri klasörü (`%APPDATA%\tr.yerel.yapilacaklar\yapilacaklar.db`) buna bağlıdır. Kimliği değiştirmek mevcut kullanıcıların verisini görünmez yapar.
 - Sürüm numarası üç yerde elle tutulur: `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` ve `ui/app.js`'teki "Hakkında" metni. Birlikte güncelleyin.
-- Kurulum dosyaları git'e girmez (`kurulum/` gitignore'dadır); GitHub Releases'e yüklenir. macOS DMG'si `dev/build-macos.sh` ile yalnızca bir Mac'te üretilebilir.
+- Kurulum dosyaları git'e girmez (`kurulum/` gitignore'dadır); GitHub Releases'e yüklenir. macOS DMG'leri `dev/build-macos.sh` ile yalnızca bir Mac'te üretilebilir; her sürümde hem `aarch64` hem `--universal` DMG'si yüklenir.
 - Arayüzde görünür bir değişiklik yaptıysanız README'deki GIF'lerin (`docs/gifs/`) güncelliğini yitirip yitirmediğine bakın.
