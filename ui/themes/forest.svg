@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5f8f74"/>
+      <stop offset=".6" stop-color="#b7d1b5"/>
+      <stop offset="1" stop-color="#e6efdc"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity=".45"/>
+    </linearGradient>
+    <symbol id="tree" viewBox="0 0 40 100">
+      <path d="M20 0L34 34H26L38 62H28L40 92H0L12 62H2L14 34H6z"/>
+      <rect x="17" y="90" width="6" height="10"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <path fill="#8fb393" d="M0 560c180-60 360-80 540-40 180 40 300-40 500-40 200 0 360 60 560 40v480H0z"/>
+  <g fill="#7aa384">
+    <use href="#tree" x="80" y="430" width="44" height="110"/><use href="#tree" x="260" y="410" width="50" height="125"/>
+    <use href="#tree" x="620" y="440" width="44" height="105"/><use href="#tree" x="980" y="420" width="50" height="120"/>
+    <use href="#tree" x="1320" y="440" width="44" height="110"/><use href="#tree" x="1480" y="420" width="50" height="125"/>
+  </g>
+  <rect y="460" width="1600" height="260" fill="url(#mist)"/>
+  <path fill="#4f7d5e" d="M0 700c160-50 320-60 500-30 200 34 340-30 520-30 200 0 380 50 580 30v330H0z"/>
+  <g fill="#3f6b4d">
+    <use href="#tree" x="30" y="540" width="70" height="175"/><use href="#tree" x="170" y="570" width="56" height="140"/>
+    <use href="#tree" x="420" y="560" width="64" height="160"/><use href="#tree" x="760" y="580" width="56" height="140"/>
+    <use href="#tree" x="1120" y="550" width="70" height="175"/><use href="#tree" x="1300" y="580" width="56" height="140"/>
+    <use href="#tree" x="1500" y="555" width="66" height="165"/>
+  </g>
+  <path fill="#2f5139" d="M0 850c200-30 380-30 560-10 200 22 380-10 560-10 180 0 330 20 480 10v160H0z"/>
+  <g fill="#253f2d">
+    <use href="#tree" x="100" y="700" width="90" height="225"/><use href="#tree" x="560" y="730" width="80" height="200"/>
+    <use href="#tree" x="1000" y="710" width="90" height="225"/><use href="#tree" x="1400" y="730" width="80" height="200"/>
+  </g>
+</svg>

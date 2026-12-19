@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f6f95"/>
+      <stop offset=".55" stop-color="#7fb6c9"/>
+      <stop offset="1" stop-color="#d6ecee"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5d9fb3"/>
+      <stop offset="1" stop-color="#1f5a73"/>
+    </linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c9bb5"/><stop offset="1" stop-color="#5a88a3"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5f75"/><stop offset="1" stop-color="#244c5f"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <path fill="#ffffff" opacity=".35" d="M560 300l90-150 60 90 40-50 120 160z"/>
+  <path fill="url(#far)" d="M0 600l160-150 120 90 210-230 160 170 130-110 210 200 150-120 190 150 130-90 140 90v100H0z"/>
+  <path fill="#ffffff" opacity=".55" d="M490 310l-50 58 40-12 30 26 22-30 38 18z"/>
+  <path fill="url(#near)" d="M0 640c120-40 220-90 330-70 120 20 160-60 280-70 140-12 210 80 340 80 120 0 190-60 320-50 140 10 230 70 330 60v50H0z"/>
+  <rect y="640" width="1600" height="360" fill="url(#water)"/>
+  <g stroke="#ffffff" stroke-linecap="round" opacity=".35">
+    <path stroke-width="4" d="M220 700h180M980 720h240M520 760h160M1240 790h200M140 830h220M760 860h260M380 920h180M1100 940h240"/>
+  </g>
+</svg>

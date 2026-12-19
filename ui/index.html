@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yapılacaklar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="app" data-theme="photo-dawn">
+    <!-- Sol kenar çubuğu -->
+    <aside id="sidebar" class="sidebar" aria-label="Listeler">
+      <div class="sb-top">
+        <button class="icon-btn" id="btnCollapse" title="Kenar çubuğunu gizle" aria-label="Kenar çubuğunu gizle"><i class="ic">&#xE700;</i></button>
+      </div>
+      <div class="profile" id="profile" title="Ayarlar">
+        <div class="avatar" id="avatar">K</div>
+        <div class="profile-text">
+          <div class="profile-name" id="profileName">Kullanıcı</div>
+          <div class="profile-sub">Yerel hesap · Bu bilgisayar</div>
+        </div>
+        <button class="icon-btn" id="btnSettings" title="Ayarlar" aria-label="Ayarlar"><i class="ic">&#xE713;</i></button>
+      </div>
+      <div class="search">
+        <input id="searchInput" type="text" placeholder="Ara" autocomplete="off" spellcheck="false" aria-label="Ara">
+        <button class="search-btn" id="searchBtn" tabindex="-1" aria-label="Ara"><i class="ic">&#xE721;</i></button>
+      </div>
+      <nav class="nav" id="nav">
+        <div id="smartLists"></div>
+        <div class="nav-sep"></div>
+        <div id="userLists"></div>
+      </nav>
+      <div class="sb-bottom">
+        <button class="new-list" id="btnNewList" title="Yeni liste (Ctrl+L)"><i class="ic">&#xE710;</i><span>Yeni liste</span></button>
+        <button class="icon-btn" id="btnNewGroup" title="Grup oluştur" aria-label="Grup oluştur"><i class="ic">&#xF168;</i></button>
+      </div>
+    </aside>
+
+    <!-- Ana alan -->
+    <main id="main" class="main">
+      <header class="main-header">
+        <div class="title-row">
+          <button class="icon-btn hdr only-collapsed" id="btnExpand" title="Kenar çubuğunu göster" aria-label="Kenar çubuğunu göster"><i class="ic">&#xE700;</i></button>
+          <h1 id="listTitle" class="list-title"></h1>
+          <input id="titleInput" class="title-input hidden" maxlength="255" spellcheck="false" aria-label="Liste adı">
+          <button class="icon-btn hdr" id="btnListMenu" title="Liste seçenekleri" aria-label="Liste seçenekleri"><i class="ic">&#xE712;</i></button>
+          <div class="spacer"></div>
+          <button class="tool-btn" id="btnSort" title="Sırala"><i class="ic">&#xE8CB;</i><span>Sırala</span></button>
+          <button class="tool-btn" id="btnSuggestions" title="Öneriler"><i class="ic">&#xEA80;</i><span>Öneriler</span></button>
+        </div>
+        <div id="listSubtitle" class="list-subtitle"></div>
+        <div id="sortChip" class="sort-chip hidden"></div>
+      </header>
+
+      <section id="taskArea" class="task-area">
+        <div id="taskList" class="task-list"></div>
+        <div id="emptyState" class="empty hidden"></div>
+      </section>
+
+      <footer class="add-wrap" id="addWrap">
+        <div class="add-task" id="addTask">
+          <div class="add-row">
+            <button class="add-lead" id="addLead" tabindex="-1" aria-hidden="true"><i class="ic">&#xE710;</i><span class="ring"></span></button>
+            <input id="addInput" type="text" placeholder="Görev ekle" maxlength="255" autocomplete="off" spellcheck="false" aria-label="Görev ekle">
+          </div>
+          <div class="add-tools">
+            <div class="add-tool-group">
+              <button class="add-tool" data-add="due" title="Son tarih ekle"><i class="ic">&#xE787;</i><span class="add-tool-label"></span></button>
+              <button class="add-tool" data-add="reminder" title="Anımsat"><i class="ic">&#xEA8F;</i><span class="add-tool-label"></span></button>
+              <button class="add-tool" data-add="repeat" title="Yinele"><i class="ic">&#xE8EE;</i><span class="add-tool-label"></span></button>
+            </div>
+            <button class="add-submit" id="addSubmit" disabled>Ekle</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Sağ panel: görev ayrıntıları / öneriler / ayarlar -->
+    <aside id="panel" class="panel hidden" aria-label="Ayrıntılar"></aside>
+
+    <div id="menuLayer"></div>
+    <div id="modalLayer"></div>
+    <div id="toastLayer"></div>
+  </div>
+  <input type="file" id="fileInput" multiple hidden>
+
+  <script src="app.js"></script>
+</body>
+</html>

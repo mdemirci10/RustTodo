@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Yapılacaklar",
+  "mainBinaryName": "Yapilacaklar",
+  "version": "1.0.0",
+  "identifier": "tr.yerel.yapilacaklar",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Yapılacaklar",
+        "width": 1240,
+        "height": 800,
+        "minWidth": 560,
+        "minHeight": 520,
+        "center": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Yapılacaklar",
+    "copyright": "© 2026 Yapılacaklar",
+    "category": "Productivity",
+    "shortDescription": "Yapılacaklar - görev yöneticisi",
+    "longDescription": "Günüm, Önemli, Planlanan listeleri, adımlar, anımsatıcılar ve yinelenen görevler sunan; verileri yerel SQLite veritabanında saklayan görev yöneticisi.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Turkish"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "startMenuFolder": "Yapılacaklar"
+      }
+    }
+  }
+}

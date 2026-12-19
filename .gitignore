@@ -1,0 +1,24 @@
+# Rust / Tauri derleme çıktıları
+/target/
+/src-tauri/target/
+/src-tauri/gen/schemas/
+
+# Kullanıcıya özel derleme ayarı (yerel yol içerir; README'de örneği var)
+/.cargo/config.toml
+
+# Kurulum dosyaları GitHub Releases üzerinden yayınlanır
+/kurulum/
+
+# Editör / araç ayarları
+/.claude/
+/.vscode/
+/.idea/
+
+# Python (dev/record_gifs.py)
+__pycache__/
+*.pyc
+
+# İşletim sistemi
+Thumbs.db
+desktop.ini
+.DS_Store
